@@ -2578,7 +2578,7 @@ class GitGraphView {
 		html += '</div><div id="cdvControls"><div id="cdvClose" class="cdvControlBtn" title="Close">' + SVG_ICONS.close + '</div>' +
 			(codeReviewPossible ? '<div id="cdvCodeReview" class="cdvControlBtn">' + SVG_ICONS.review + '</div>' : '') +
 			(!expandedCommit.loading ? '<div id="cdvFileViewTypeTree" class="cdvControlBtn cdvFileViewTypeBtn" title="File Tree View">' + SVG_ICONS.fileTree + '</div><div id="cdvFileViewTypeList" class="cdvControlBtn cdvFileViewTypeBtn" title="File List View">' + SVG_ICONS.fileList + '</div>' : '') +
-			(!expandedCommit.loading ? '<div id="cdvCopyFileList" class="cdvControlBtn" title="Copy Changed File List to Clipboard">' + SVG_ICONS.copy + '</div>' : '') +
+			(!expandedCommit.loading ? '<div id="cdvCopyFileList" class="cdvControlBtn" title="Copy Changed File List by Change Type to Clipboard">' + SVG_ICONS.copy + '</div>' : '') +
 			(externalDiffPossible ? '<div id="cdvExternalDiff" class="cdvControlBtn">' + SVG_ICONS.linkExternal + '</div>' : '') +
 			'</div><div class="cdvHeightResize"></div>';
 
@@ -2654,8 +2654,7 @@ class GitGraphView {
 			document.getElementById('cdvCopyFileList')!.addEventListener('click', () => {
 				const expandedCommit = this.expandedCommit;
 				if (expandedCommit === null || expandedCommit.fileTree === null || expandedCommit.fileChanges === null) return;
-				const files = getFilesInTree(expandedCommit.fileTree, expandedCommit.fileChanges);
-				sendMessage({ command: 'copyToClipboard', type: 'File List', data: files.join('\n') });
+				sendMessage({ command: 'copyToClipboard', type: 'File List', data: getFileListForClipboard(expandedCommit.fileTree, expandedCommit.fileChanges) });
 			});
 
 			if (codeReviewPossible) {
@@ -3720,8 +3719,8 @@ function updateFileTreeHtmlFileReviewed(elem: HTMLElement, folder: FileTreeFolde
 	update(elem, folder);
 }
 
-function getFilesInTree(folder: FileTreeFolder, gitFiles: ReadonlyArray<GG.GitFileChange>) {
-	let files: string[] = [];
+function getFileChangesInTree(folder: FileTreeFolder, gitFiles: ReadonlyArray<GG.GitFileChange>) {
+	let files: GG.GitFileChange[] = [];
 	const scanFolder = (folder: FileTreeFolder) => {
 		let keys = sortFolderKeys(folder);
 		for (let i = 0; i < keys.length; i++) {
@@ -3729,12 +3728,46 @@ function getFilesInTree(folder: FileTreeFolder, gitFiles: ReadonlyArray<GG.GitFi
 			if (cur.type === 'folder') {
 				scanFolder(cur);
 			} else if (cur.type === 'file') {
-				files.push(gitFiles[cur.index].newFilePath);
+				files.push(gitFiles[cur.index]);
 			}
 		}
 	};
 	scanFolder(folder);
 	return files;
+}
+
+function getFilesInTree(folder: FileTreeFolder, gitFiles: ReadonlyArray<GG.GitFileChange>) {
+	return getFileChangesInTree(folder, gitFiles).map(file => file.newFilePath);
+}
+
+function getFileListForClipboard(folder: FileTreeFolder, gitFiles: ReadonlyArray<GG.GitFileChange>) {
+	const groups: { title: string; files: string[] }[] = [
+		{ title: '삭제', files: [] },
+		{ title: '파일명 변경', files: [] },
+		{ title: '신규 추가', files: [] },
+		{ title: '변경', files: [] }
+	];
+	for (const file of getFileChangesInTree(folder, gitFiles)) {
+		switch (file.type) {
+			case GG.GitFileStatus.Deleted:
+				groups[0].files.push(file.oldFilePath);
+				break;
+			case GG.GitFileStatus.Renamed:
+				groups[1].files.push(file.oldFilePath + ' → ' + file.newFilePath);
+				break;
+			case GG.GitFileStatus.Added:
+			case GG.GitFileStatus.Untracked:
+				groups[2].files.push(file.newFilePath);
+				break;
+			case GG.GitFileStatus.Modified:
+				groups[3].files.push(file.newFilePath);
+				break;
+		}
+	}
+	return groups
+		.filter(group => group.files.length > 0)
+		.map(group => '[' + group.title + ']\n' + group.files.join('\n'))
+		.join('\n\n');
 }
 
 function sortFolderKeys(folder: FileTreeFolder) {

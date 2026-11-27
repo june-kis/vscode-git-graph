@@ -330,6 +330,10 @@ code{
 	width:32px;
 	overflow-x:hidden;
 	overflow-y:auto;
+	scrollbar-width:none;
+}
+#cdvControls::-webkit-scrollbar{
+	display:none;
 }
 
 .cdvControlBtn{
