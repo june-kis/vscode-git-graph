@@ -97,10 +97,22 @@ code{
 	fill:var(--vscode-editor-background);
 	stroke-width:2;
 }
-#commitGraph circle:not(.current){
+#commitGraph circle.merge{
+	fill:var(--vscode-editor-background);
+	stroke-width:2;
+}
+#commitGraph circle.vertexHalo{
+	fill:var(--vscode-editor-background);
+	stroke:none;
+	pointer-events:none;
+}
+#commitGraph circle:not(.current):not(.merge):not(.vertexHalo){
 	stroke:var(--vscode-editor-background);
 	stroke-width:1;
 	stroke-opacity:0.75;
+}
+#commitGraph svg.rail circle:not(.current):not(.merge):not(.vertexHalo){
+	stroke:none;
 }
 #commitGraph circle.stashInner{
 	stroke-opacity:1;
@@ -113,9 +125,19 @@ code{
 	stroke-opacity:0.75;
 	stroke-width:4;
 }
+#commitGraph svg.rail path.shadow{
+	stroke-opacity:1;
+	stroke-width:5;
+}
 #commitGraph path.line{
 	fill:none;
 	stroke-width:2;
+}
+#commitGraph path.mergeArrow{
+	fill:none;
+	stroke-width:1.75;
+	stroke-linecap:round;
+	stroke-linejoin:round;
 }
 
 #graphTooltip{
@@ -754,6 +776,40 @@ body.vscode-high-contrast #commitTable tr.commit.findCurrentCommit{
 	height:14px;
 	padding:2px;
 	vertical-align:top;
+}
+#commitTable.minimalRefLabels .gitRef{
+	background-color:transparent;
+	border:none;
+	border-radius:0;
+	margin-top:0;
+	margin-right:6px;
+	height:24px;
+	line-height:24px;
+	font-family:var(--vscode-editor-font-family,monospace);
+	color:var(--git-graph-color);
+}
+#commitTable.minimalRefLabels .gitRef > svg{
+	display:none;
+}
+#commitTable.minimalRefLabels .gitRef::before{
+	content:'(';
+	color:var(--vscode-descriptionForeground,rgba(128,128,128,0.85));
+}
+#commitTable.minimalRefLabels .gitRef::after{
+	content:')';
+	color:var(--vscode-descriptionForeground,rgba(128,128,128,0.85));
+}
+#commitTable.minimalRefLabels .gitRef .gitRefName{
+	padding:0;
+}
+#commitTable.minimalRefLabels .gitRef .gitRefHeadRemote{
+	background-color:transparent;
+	border-left:none;
+	padding:0 0 0 4px;
+	opacity:0.75;
+}
+#commitTable.minimalRefLabels .gitRef .gitRefHeadRemote::before{
+	content:'/';
 }
 
 .gitRefName, .gitRefHeadRemote{

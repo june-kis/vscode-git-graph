@@ -14,6 +14,7 @@ import {
 	DialogDefaults,
 	FileViewType,
 	GitResetMode,
+	GraphBranchingModel,
 	GraphConfig,
 	GraphStyle,
 	GraphUncommittedChangesStyle,
@@ -22,6 +23,7 @@ import {
 	OnRepoLoadConfig,
 	RefLabelAlignment,
 	ReferenceLabelsConfig,
+	ReferenceLabelsStyle,
 	RepoDropdownOrder,
 	SquashMessageFormat,
 	TabIconColourTheme,
@@ -269,13 +271,22 @@ class Config {
 	 */
 	get graph(): GraphConfig {
 		const colours = this.getRenamedExtensionSetting<string[]>('graph.colours', 'graphColours', []);
+		const styleConfigValue = this.getRenamedExtensionSetting<string>('graph.style', 'graphStyle', 'rounded');
+		const branchingModelConfigValue = this.config.get<string>('graph.branchingModel', 'none');
 		return {
 			colours: Array.isArray(colours) && colours.length > 0
 				? colours.filter((v) => v.match(/^\s*(#[0-9a-fA-F]{6}|#[0-9a-fA-F]{8}|rgb[a]?\s*\(\d{1,3},\s*\d{1,3},\s*\d{1,3}\))\s*$/) !== null)
 				: ['#0085d9', '#d9008f', '#00d90a', '#d98500', '#a300d9', '#ff0000', '#00d9cc', '#e138e8', '#85d900', '#dc5b23', '#6f24d6', '#ffcc00'],
-			style: this.getRenamedExtensionSetting<string>('graph.style', 'graphStyle', 'rounded') === 'angular'
+			style: styleConfigValue === 'angular'
 				? GraphStyle.Angular
-				: GraphStyle.Rounded,
+				: styleConfigValue === 'rail'
+					? GraphStyle.Rail
+					: GraphStyle.Rounded,
+			branchingModel: branchingModelConfigValue === 'git-flow'
+				? GraphBranchingModel.GitFlow
+				: branchingModelConfigValue === 'simple'
+					? GraphBranchingModel.Simple
+					: GraphBranchingModel.None,
 			grid: { x: 16, y: 24, offsetX: 16, offsetY: 12, expandY: 250 },
 			uncommittedChanges: this.config.get<string>('graph.uncommittedChanges', 'Open Circle at the Uncommitted Changes') === 'Open Circle at the Checked Out Commit'
 				? GraphUncommittedChangesStyle.OpenCircleAtTheCheckedOutCommit
@@ -346,6 +357,9 @@ class Config {
 		return {
 			branchLabelsAlignedToGraph: alignment === RefLabelAlignment.BranchesAlignedToGraphAndTagsOnRight,
 			combineLocalAndRemoteBranchLabels: !!this.getRenamedExtensionSetting('referenceLabels.combineLocalAndRemoteBranchLabels', 'combineLocalAndRemoteBranchLabels', true),
+			style: this.config.get<string>('referenceLabels.style', 'badge') === 'minimal'
+				? ReferenceLabelsStyle.Minimal
+				: ReferenceLabelsStyle.Badge,
 			tagLabelsOnRight: alignment !== RefLabelAlignment.Normal
 		};
 	}

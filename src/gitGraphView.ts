@@ -2,7 +2,7 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 import { AvatarManager } from './avatarManager';
 import { getConfig } from './config';
-import { DataSource, GitConfigKey } from './dataSource';
+import { DataSource, GitCommitComparisonData, GitCommitDetailsData, GitConfigKey } from './dataSource';
 import { ExtensionState } from './extensionState';
 import { Logger } from './logger';
 import { RepoFileWatcher } from './repoFileWatcher';
@@ -32,6 +32,11 @@ export class GitGraphView extends Disposable {
 
 	private loadRepoInfoRefreshId: number = 0;
 	private loadCommitsRefreshId: number = 0;
+	private readonly commitDetailsCache = new Map<string, GitCommitDetailsData>();
+	private readonly commitComparisonCache = new Map<string, GitCommitComparisonData>();
+
+	private static readonly MAX_COMMIT_DETAILS_CACHE_SIZE = 100;
+	private static readonly MAX_COMMIT_COMPARISON_CACHE_SIZE = 50;
 
 	/**
 	 * If a Git Graph View already exists, show and update it. Otherwise, create a Git Graph View.
@@ -104,6 +109,8 @@ export class GitGraphView extends Disposable {
 			toDisposable(() => {
 				GitGraphView.currentPanel = undefined;
 				this.repoFileWatcher.stop();
+				this.commitDetailsCache.clear();
+				this.commitComparisonCache.clear();
 			}),
 
 			// Dispose this Git Graph View when the Webview Panel is disposed
@@ -150,6 +157,27 @@ export class GitGraphView extends Disposable {
 			this.panel
 		);
 
+		if (typeof vscode.workspace.onDidChangeConfiguration === 'function') {
+			this.registerDisposables(
+				vscode.workspace.onDidChangeConfiguration((event) => {
+					if (
+						event.affectsConfiguration('git-graph.date.type') || event.affectsConfiguration('git-graph.dateType') ||
+						event.affectsConfiguration('git-graph.repository.commits.showSignatureStatus') || event.affectsConfiguration('git-graph.showSignatureStatus') ||
+						event.affectsConfiguration('git-graph.repository.useMailmap') || event.affectsConfiguration('git-graph.useMailmap')
+					) {
+						this.commitDetailsCache.clear();
+					}
+					if (
+						event.affectsConfiguration('git-graph.graph.style') ||
+						event.affectsConfiguration('git-graph.graph.branchingModel') ||
+						event.affectsConfiguration('git-graph.referenceLabels.style')
+					) {
+						this.reload();
+					}
+				})
+			);
+		}
+
 		// Instantiate a RepoFileWatcher that watches for file changes in the repository currently open in the Git Graph View
 		this.repoFileWatcher = new RepoFileWatcher(logger, () => {
 			if (this.panel.visible) {
@@ -161,6 +189,12 @@ export class GitGraphView extends Disposable {
 		this.update();
 
 		this.logger.log('Created Git Graph View' + (loadViewTo !== null ? ' (active repo: ' + loadViewTo.repo + ')' : ''));
+	}
+
+	public reload() {
+		if (this.panel.visible) {
+			this.update();
+		}
 	}
 
 	/**
@@ -234,13 +268,30 @@ export class GitGraphView extends Disposable {
 					error: await this.dataSource.cleanUntrackedFiles(msg.repo, msg.directories)
 				});
 				break;
-			case 'commitDetails':
-				let data = await Promise.all([
-					msg.commitHash === UNCOMMITTED
+			case 'commitDetails': {
+				const isCacheableCommit = msg.commitHash !== UNCOMMITTED && msg.stash === null;
+				const cacheKey = isCacheableCommit ? msg.repo + '\0' + msg.commitHash + '\0' + (msg.hasParents ? '1' : '0') : null;
+				let commitDetailsPromise: Promise<GitCommitDetailsData>;
+				if (cacheKey !== null && !msg.refresh && this.commitDetailsCache.has(cacheKey)) {
+					const cached = this.commitDetailsCache.get(cacheKey)!;
+					this.commitDetailsCache.delete(cacheKey);
+					this.commitDetailsCache.set(cacheKey, cached);
+					commitDetailsPromise = Promise.resolve(cached);
+				} else {
+					commitDetailsPromise = (msg.commitHash === UNCOMMITTED
 						? this.dataSource.getUncommittedDetails(msg.repo)
 						: msg.stash === null
 							? this.dataSource.getCommitDetails(msg.repo, msg.commitHash, msg.hasParents)
-							: this.dataSource.getStashDetails(msg.repo, msg.commitHash, msg.stash),
+							: this.dataSource.getStashDetails(msg.repo, msg.commitHash, msg.stash)
+					).then((details) => {
+						if (cacheKey !== null && details.error === null && details.commitDetails !== null) {
+							this.setLruCache(this.commitDetailsCache, cacheKey, details, GitGraphView.MAX_COMMIT_DETAILS_CACHE_SIZE);
+						}
+						return details;
+					});
+				}
+				const data = await Promise.all([
+					commitDetailsPromise,
 					msg.avatarEmail !== null ? this.avatarManager.getAvatarImage(msg.avatarEmail) : Promise.resolve(null)
 				]);
 				this.sendMessage({
@@ -251,16 +302,31 @@ export class GitGraphView extends Disposable {
 					refresh: msg.refresh
 				});
 				break;
-			case 'compareCommits':
+			}
+			case 'compareCommits': {
+				const isCacheableComparison = msg.fromHash !== UNCOMMITTED && msg.toHash !== UNCOMMITTED;
+				const cacheKey = isCacheableComparison ? msg.repo + '\0' + msg.fromHash + '\0' + msg.toHash : null;
+				let comparisonData: GitCommitComparisonData;
+				if (cacheKey !== null && !msg.refresh && this.commitComparisonCache.has(cacheKey)) {
+					comparisonData = this.commitComparisonCache.get(cacheKey)!;
+					this.commitComparisonCache.delete(cacheKey);
+					this.commitComparisonCache.set(cacheKey, comparisonData);
+				} else {
+					comparisonData = await this.dataSource.getCommitComparison(msg.repo, msg.fromHash, msg.toHash);
+					if (cacheKey !== null && comparisonData.error === null) {
+						this.setLruCache(this.commitComparisonCache, cacheKey, comparisonData, GitGraphView.MAX_COMMIT_COMPARISON_CACHE_SIZE);
+					}
+				}
 				this.sendMessage({
 					command: 'compareCommits',
 					commitHash: msg.commitHash,
 					compareWithHash: msg.compareWithHash,
-					...await this.dataSource.getCommitComparison(msg.repo, msg.fromHash, msg.toHash),
+					...comparisonData,
 					codeReview: msg.toHash !== UNCOMMITTED ? this.extensionState.getCodeReview(msg.repo, msg.fromHash + '-' + msg.toHash) : null,
 					refresh: msg.refresh
 				});
 				break;
+			}
 			case 'copyFilePath':
 				this.sendMessage({
 					command: 'copyFilePath',
@@ -814,6 +880,18 @@ export class GitGraphView extends Disposable {
 			lastActiveRepo: this.extensionState.getLastActiveRepo(),
 			loadViewTo: loadViewTo
 		});
+	}
+
+	private setLruCache<T>(cache: Map<string, T>, key: string, value: T, maxSize: number) {
+		if (cache.has(key)) {
+			cache.delete(key);
+		} else if (cache.size >= maxSize) {
+			const oldestKey = cache.keys().next().value;
+			if (typeof oldestKey === 'string') {
+				cache.delete(oldestKey);
+			}
+		}
+		cache.set(key, value);
 	}
 }
 

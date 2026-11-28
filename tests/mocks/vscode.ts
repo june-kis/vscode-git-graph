@@ -74,7 +74,8 @@ export const mocks = {
 		inspect: jest.fn((section: string) => ({
 			workspaceValue: mockedExtensionSettingValues[section],
 			globalValue: mockedExtensionSettingValues[section]
-		}))
+		})),
+		update: jest.fn(() => Promise.resolve())
 	}
 };
 
@@ -166,6 +167,12 @@ export enum ViewColumn {
 	Eight = 8,
 	Nine = 9
 }
+
+export const ConfigurationTarget = {
+	Global: 1,
+	Workspace: 2,
+	WorkspaceFolder: 3
+};
 
 export const window = {
 	activeTextEditor: undefined as any,

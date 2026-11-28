@@ -4,6 +4,19 @@
 
 ## Fork Changes
 
+### Unreleased - 2026-11-28
+
+* **성능 최적화**
+  * 그래프 직선 병합 로직을 `O(n)` 단일 패스로 개선하고, 커밋 노드 마우스 이벤트를 상위 `<svg>` 이벤트 위임으로 전환했습니다.
+  * 인라인 커밋 상세 뷰 높이 리사이즈에 `requestAnimationFrame` 쓰로틀링을 적용하고, 대량 커밋 환경에서 SVG 뷰포트 클리핑 렌더링을 도입했습니다.
+  * 불변 커밋 상세 정보 및 커밋 비교 결과에 LRU 캐시를 적용하고, 중복 커밋 조회 시 이전 실행 중인 Git 프로세스를 중단하도록 개선했습니다.
+* **`git-bahn/git-graph` 스타일 UI 및 브랜치 모델 추가**
+  * `git-graph.graph.style`에 `"rail"` 옵션을 추가했습니다 (직각 라운드 연결선, 병합 방향 화살표, 일반/머지 커밋 노드 구분, 노드 Halo 및 교차선 브릿지).
+  * `git-graph.graph.branchingModel`(`"none"` | `"git-flow"` | `"simple"`) 옵션으로 브랜치 역할별 고정 레인 및 시맨틱 색상을 지원합니다.
+  * `git-graph.referenceLabels.style`(`"badge"` | `"minimal"`) 옵션으로 `(develop)`, `(master)` 형태의 미니멀 브랜치 라벨을 지원합니다.
+* **스타일 프리셋 커맨드 추가**
+  * VS Code Command Palette에 `Git Graph: Select Graph Style...`(`git-graph.selectGraphStyle`) 커맨드를 추가해 그래프 스타일 프리셋 선택 및 열린 뷰 즉시 반영을 지원합니다.
+
 ### 1.30.5 - 2026-11-25
 
 * 변경 파일 목록 복사 시 삭제, 파일명 변경, 신규 추가, 변경 유형별 제목과 파일 경로를 구분해 복사하도록 개선했습니다.

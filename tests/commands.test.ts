@@ -73,7 +73,7 @@ describe('CommandManager', () => {
 
 	it('Should construct a CommandManager, and be disposed', () => {
 		// Assert
-		expect(commandManager['disposables']).toHaveLength(11);
+		expect(commandManager['disposables']).toHaveLength(12);
 		expect(commandManager['gitExecutable']).toStrictEqual({
 			path: '/path/to/git',
 			version: '2.25.0'
@@ -1358,6 +1358,40 @@ describe('CommandManager', () => {
 			expect(spyOnLog).toHaveBeenCalledWith('Command Invoked: git-graph.openFile');
 			expect(spyOnOpenFile).toHaveBeenCalledWith('/path/to/repo', 'subfolder/modified.txt', '1a2b3c4d5e6f1a2b3c4d5e6f1a2b3c4d5e6f1a2b', dataSource, vscode.ViewColumn.Active);
 			expect(vscode.window.showErrorMessage).toHaveBeenCalledWith('Unable to Open File: Error Message');
+		});
+	});
+
+	describe('git-graph.selectGraphStyle', () => {
+		it('Should update graph style settings when a preset is selected', async () => {
+			// Setup
+			vscode.window.showQuickPick.mockImplementationOnce((items: any[]) => Promise.resolve(items[0]));
+			vscode.window.showInformationMessage.mockResolvedValueOnce(null);
+
+			// Run
+			await vscode.commands.executeCommand('git-graph.selectGraphStyle');
+
+			// Assert
+			await waitForExpect(() => {
+				expect(spyOnLog).toHaveBeenCalledWith('Command Invoked: git-graph.selectGraphStyle');
+				expect(vscode.mocks.workspaceConfiguration.update).toHaveBeenCalledWith('graph.style', 'rail', vscode.ConfigurationTarget.Global);
+				expect(vscode.mocks.workspaceConfiguration.update).toHaveBeenCalledWith('graph.branchingModel', 'git-flow', vscode.ConfigurationTarget.Global);
+				expect(vscode.mocks.workspaceConfiguration.update).toHaveBeenCalledWith('referenceLabels.style', 'minimal', vscode.ConfigurationTarget.Global);
+				expect(vscode.window.showInformationMessage).toHaveBeenCalledWith('Git Graph style updated to "Rail (git-bahn style) — GitFlow + Minimal Labels".');
+			});
+		});
+
+		it('Should do nothing when QuickPick is cancelled', async () => {
+			// Setup
+			vscode.window.showQuickPick.mockResolvedValueOnce(undefined);
+
+			// Run
+			await vscode.commands.executeCommand('git-graph.selectGraphStyle');
+
+			// Assert
+			await waitForExpect(() => {
+				expect(spyOnLog).toHaveBeenCalledWith('Command Invoked: git-graph.selectGraphStyle');
+				expect(vscode.mocks.workspaceConfiguration.update).not.toHaveBeenCalled();
+			});
 		});
 	});
 });

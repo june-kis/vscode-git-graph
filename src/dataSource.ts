@@ -45,6 +45,7 @@ export class DataSource extends Disposable {
 	private gitFormatCommitDetails!: string;
 	private gitFormatLog!: string;
 	private gitFormatStash!: string;
+	private readonly activeGetCommitsProcesses = new Set<cp.ChildProcess>();
 
 	/**
 	 * Creates the Git Graph Data Source.
@@ -73,7 +74,12 @@ export class DataSource extends Disposable {
 			onDidChangeGitExecutable((gitExecutable) => {
 				this.setGitExecutable(gitExecutable);
 			}),
-			askpassManager
+			askpassManager,
+			{
+				dispose: () => {
+					this.cancelActiveGetCommitsProcesses();
+				}
+			}
 		);
 	}
 
@@ -163,9 +169,10 @@ export class DataSource extends Disposable {
 	 */
 	public getCommits(repo: string, branches: ReadonlyArray<string> | null, maxCommits: number, showTags: boolean, showRemoteBranches: boolean, includeCommitsMentionedByReflogs: boolean, onlyFollowFirstParent: boolean, commitOrdering: CommitOrdering, remotes: ReadonlyArray<string>, hideRemotes: ReadonlyArray<string>, stashes: ReadonlyArray<GitStash>): Promise<GitCommitData> {
 		const config = getConfig();
+		this.cancelActiveGetCommitsProcesses();
 		return Promise.all([
-			this.getLog(repo, branches, maxCommits + 1, showTags && config.showCommitsOnlyReferencedByTags, showRemoteBranches, includeCommitsMentionedByReflogs, onlyFollowFirstParent, commitOrdering, remotes, hideRemotes, stashes),
-			this.getRefs(repo, showRemoteBranches, config.showRemoteHeads, hideRemotes).then((refData: GitRefData) => refData, (errorMessage: string) => errorMessage)
+			this.getLog(repo, branches, maxCommits + 1, showTags && config.showCommitsOnlyReferencedByTags, showRemoteBranches, includeCommitsMentionedByReflogs, onlyFollowFirstParent, commitOrdering, remotes, hideRemotes, stashes, this.activeGetCommitsProcesses),
+			this.getRefs(repo, showRemoteBranches, config.showRemoteHeads, hideRemotes, this.activeGetCommitsProcesses).then((refData: GitRefData) => refData, (errorMessage: string) => errorMessage)
 		]).then(async (results) => {
 			let commits: GitCommitRecord[] = results[0], refData: GitRefData | string = results[1], i;
 			let moreCommitsAvailable = commits.length === maxCommits + 1;
@@ -1496,7 +1503,7 @@ export class DataSource extends Disposable {
 	 * @param stashes An array of all stashes in the repository.
 	 * @returns An array of commits.
 	 */
-	private getLog(repo: string, branches: ReadonlyArray<string> | null, num: number, includeTags: boolean, includeRemotes: boolean, includeCommitsMentionedByReflogs: boolean, onlyFollowFirstParent: boolean, order: CommitOrdering, remotes: ReadonlyArray<string>, hideRemotes: ReadonlyArray<string>, stashes: ReadonlyArray<GitStash>) {
+	private getLog(repo: string, branches: ReadonlyArray<string> | null, num: number, includeTags: boolean, includeRemotes: boolean, includeCommitsMentionedByReflogs: boolean, onlyFollowFirstParent: boolean, order: CommitOrdering, remotes: ReadonlyArray<string>, hideRemotes: ReadonlyArray<string>, stashes: ReadonlyArray<GitStash>, trackSet?: Set<cp.ChildProcess>) {
 		const args = ['-c', 'log.showSignature=false', 'log', '--max-count=' + num, '--format=' + this.gitFormatLog, '--' + order + '-order'];
 		if (onlyFollowFirstParent) {
 			args.push('--first-parent');
@@ -1537,7 +1544,7 @@ export class DataSource extends Disposable {
 				commits.push({ hash: line[0], parents: line[1] !== '' ? line[1].split(' ') : [], author: line[2], email: line[3], date: parseInt(line[4]), message: line[5] });
 			}
 			return commits;
-		});
+		}, trackSet);
 	}
 
 	/**
@@ -1548,7 +1555,7 @@ export class DataSource extends Disposable {
 	 * @param hideRemotes An array of hidden remotes.
 	 * @returns The references data.
 	 */
-	private getRefs(repo: string, showRemoteBranches: boolean, showRemoteHeads: boolean, hideRemotes: ReadonlyArray<string>) {
+	private getRefs(repo: string, showRemoteBranches: boolean, showRemoteHeads: boolean, hideRemotes: ReadonlyArray<string>, trackSet?: Set<cp.ChildProcess>) {
 		let args = ['show-ref'];
 		if (!showRemoteBranches) args.push('--heads', '--tags');
 		args.push('-d', '--head');
@@ -1579,7 +1586,7 @@ export class DataSource extends Disposable {
 				}
 			}
 			return refData;
-		});
+		}, trackSet);
 	}
 
 	/**
@@ -1798,14 +1805,27 @@ export class DataSource extends Disposable {
 		return this._spawnGit(args, repo, () => null).catch((errorMessage: string) => errorMessage);
 	}
 
+	private cancelActiveGetCommitsProcesses() {
+		this.activeGetCommitsProcesses.forEach((proc) => {
+			if (typeof proc.kill === 'function') {
+				try {
+					proc.kill();
+				} catch (_) {
+					// Ignore errors if the process has already exited
+				}
+			}
+		});
+		this.activeGetCommitsProcesses.clear();
+	}
+
 	/**
 	 * Spawn Git, with the return value resolved from `stdout` as a string.
 	 * @param args The arguments to pass to Git.
 	 * @param repo The repository to run the command in.
 	 * @param resolveValue A callback invoked to resolve the data from `stdout`.
 	 */
-	private spawnGit<T>(args: string[], repo: string, resolveValue: { (stdout: string): T }) {
-		return this._spawnGit(args, repo, (stdout) => resolveValue(stdout.toString()));
+	private spawnGit<T>(args: string[], repo: string, resolveValue: { (stdout: string): T }, trackSet?: Set<cp.ChildProcess>) {
+		return this._spawnGit(args, repo, (stdout) => resolveValue(stdout.toString()), false, trackSet);
 	}
 
 	/**
@@ -1815,16 +1835,20 @@ export class DataSource extends Disposable {
 	 * @param resolveValue A callback invoked to resolve the data from `stdout` and `stderr`.
 	 * @param ignoreExitCode Ignore the exit code returned by Git (default: `FALSE`).
 	 */
-	private _spawnGit<T>(args: string[], repo: string, resolveValue: { (stdout: Buffer, stderr: string): T }, ignoreExitCode: boolean = false) {
+	private _spawnGit<T>(args: string[], repo: string, resolveValue: { (stdout: Buffer, stderr: string): T }, ignoreExitCode: boolean = false, trackSet?: Set<cp.ChildProcess>) {
 		return new Promise<T>((resolve, reject) => {
 			if (this.gitExecutable === null) {
 				return reject(UNABLE_TO_FIND_GIT_MSG);
 			}
 
-			resolveSpawnOutput(cp.spawn(this.gitExecutable.path, args, {
+			const childProcess = cp.spawn(this.gitExecutable.path, args, {
 				cwd: repo,
 				env: Object.assign({}, process.env, this.askpassEnv)
-			})).then((values) => {
+			});
+			if (trackSet) trackSet.add(childProcess);
+
+			resolveSpawnOutput(childProcess).then((values) => {
+				if (trackSet) trackSet.delete(childProcess);
 				const status = values[0], stdout = values[1], stderr = values[2];
 				if (status.code === 0 || ignoreExitCode) {
 					resolve(resolveValue(stdout, stderr));
@@ -1976,7 +2000,7 @@ export interface GitCommitDetailsData {
 	error: ErrorInfo;
 }
 
-interface GitCommitComparisonData {
+export interface GitCommitComparisonData {
 	fileChanges: GitFileChange[];
 	error: ErrorInfo;
 }

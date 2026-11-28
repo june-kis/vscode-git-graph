@@ -1078,6 +1078,72 @@ describe('GitGraphView', () => {
 					]);
 				});
 			});
+
+			it('Should reuse cached commit details on repeated requests and bypass cache on refresh', async () => {
+				// Setup
+				const commitDetails = {
+					hash: '1a2b3c4d5e6f1a2b3c4d5e6f1a2b3c4d5e6f1a2b',
+					parents: ['a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2'],
+					author: 'Author',
+					authorEmail: 'author@example.com',
+					authorDate: 1587559258,
+					committer: 'Committer',
+					committerEmail: 'committer@example.com',
+					committerDate: 1587559258,
+					signature: null,
+					body: 'Commit body',
+					fileChanges: []
+				};
+				const spyOnGetCommitDetails = jest.spyOn(dataSource, 'getCommitDetails');
+				const spyOnGetCodeReview = jest.spyOn(extensionState, 'getCodeReview');
+				spyOnGetCommitDetails.mockResolvedValue({ commitDetails: commitDetails, error: null });
+				spyOnGetCodeReview.mockReturnValue(null);
+
+				// First request (cache miss)
+				onDidReceiveMessage({
+					command: 'commitDetails',
+					repo: '/path/to/repo',
+					commitHash: commitDetails.hash,
+					hasParents: true,
+					stash: null,
+					avatarEmail: null,
+					refresh: false
+				});
+				await waitForExpect(() => {
+					expect(messages.length).toBe(1);
+					expect(spyOnGetCommitDetails).toHaveBeenCalledTimes(1);
+				});
+
+				// Second request (cache hit)
+				onDidReceiveMessage({
+					command: 'commitDetails',
+					repo: '/path/to/repo',
+					commitHash: commitDetails.hash,
+					hasParents: true,
+					stash: null,
+					avatarEmail: null,
+					refresh: false
+				});
+				await waitForExpect(() => {
+					expect(messages.length).toBe(2);
+					expect(spyOnGetCommitDetails).toHaveBeenCalledTimes(1);
+				});
+
+				// Refresh request (cache bypass)
+				onDidReceiveMessage({
+					command: 'commitDetails',
+					repo: '/path/to/repo',
+					commitHash: commitDetails.hash,
+					hasParents: true,
+					stash: null,
+					avatarEmail: null,
+					refresh: true
+				});
+				await waitForExpect(() => {
+					expect(messages.length).toBe(3);
+					expect(spyOnGetCommitDetails).toHaveBeenCalledTimes(2);
+				});
+			});
 		});
 
 		describe('compareCommits', () => {
@@ -1121,6 +1187,42 @@ describe('GitGraphView', () => {
 							error: null
 						}
 					]);
+				});
+			});
+
+			it('Should reuse cached commit comparison on repeated requests', async () => {
+				// Setup
+				const spyOnGetCommitComparison = jest.spyOn(dataSource, 'getCommitComparison');
+				const spyOnGetCodeReview = jest.spyOn(extensionState, 'getCodeReview');
+				spyOnGetCommitComparison.mockResolvedValue({ fileChanges: [], error: null });
+				spyOnGetCodeReview.mockReturnValue(null);
+
+				onDidReceiveMessage({
+					command: 'compareCommits',
+					repo: '/path/to/repo',
+					commitHash: '1a2b3c4d5e6f1a2b3c4d5e6f1a2b3c4d5e6f1a2b',
+					compareWithHash: 'a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2',
+					fromHash: 'a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2',
+					toHash: '1a2b3c4d5e6f1a2b3c4d5e6f1a2b3c4d5e6f1a2b',
+					refresh: false
+				});
+				await waitForExpect(() => {
+					expect(messages.length).toBe(1);
+					expect(spyOnGetCommitComparison).toHaveBeenCalledTimes(1);
+				});
+
+				onDidReceiveMessage({
+					command: 'compareCommits',
+					repo: '/path/to/repo',
+					commitHash: '1a2b3c4d5e6f1a2b3c4d5e6f1a2b3c4d5e6f1a2b',
+					compareWithHash: 'a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2',
+					fromHash: 'a1b2c3d4e5f6a1b2c3d4e5f6a1b2c3d4e5f6a1b2',
+					toHash: '1a2b3c4d5e6f1a2b3c4d5e6f1a2b3c4d5e6f1a2b',
+					refresh: false
+				});
+				await waitForExpect(() => {
+					expect(messages.length).toBe(2);
+					expect(spyOnGetCommitComparison).toHaveBeenCalledTimes(1);
 				});
 			});
 

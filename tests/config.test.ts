@@ -2,7 +2,7 @@ import * as vscode from './mocks/vscode';
 jest.mock('vscode', () => vscode, { virtual: true });
 
 import { getConfig } from '../src/config';
-import { CommitDetailsViewLocation, CommitOrdering, DateFormatType, DateType, FileViewType, GitResetMode, GraphStyle, GraphUncommittedChangesStyle, RepoDropdownOrder, SquashMessageFormat, TabIconColourTheme, TagType } from '../src/types';
+import { CommitDetailsViewLocation, CommitOrdering, DateFormatType, DateType, FileViewType, GitResetMode, GraphBranchingModel, GraphStyle, GraphUncommittedChangesStyle, ReferenceLabelsStyle, RepoDropdownOrder, SquashMessageFormat, TabIconColourTheme, TagType } from '../src/types';
 
 import { expectRenamedExtensionSettingToHaveBeenCalled } from './helpers/expectations';
 
@@ -1760,6 +1760,18 @@ describe('Config', () => {
 				expect(value).toBe(GraphStyle.Angular);
 			});
 
+			it('Should return GraphStyle.Rail when the configuration value is "rail"', () => {
+				// Setup
+				vscode.mockExtensionSettingReturnValue('graph.style', 'rail');
+
+				// Run
+				const value = config.graph.style;
+
+				// Assert
+				expectRenamedExtensionSettingToHaveBeenCalled('graph.style', 'graphStyle');
+				expect(value).toBe(GraphStyle.Rail);
+			});
+
 			it('Should return the default value (GraphStyle.Rounded) when the configuration value is invalid', () => {
 				// Setup
 				vscode.mockExtensionSettingReturnValue('graph.style', 'invalid');
@@ -1779,6 +1791,22 @@ describe('Config', () => {
 				// Assert
 				expectRenamedExtensionSettingToHaveBeenCalled('graph.style', 'graphStyle');
 				expect(value).toBe(GraphStyle.Rounded);
+			});
+		});
+
+		describe('branchingModel', () => {
+			it('Should return GraphBranchingModel.GitFlow when the configuration value is "git-flow"', () => {
+				vscode.mockExtensionSettingReturnValue('graph.branchingModel', 'git-flow');
+				expect(config.graph.branchingModel).toBe(GraphBranchingModel.GitFlow);
+			});
+
+			it('Should return GraphBranchingModel.Simple when the configuration value is "simple"', () => {
+				vscode.mockExtensionSettingReturnValue('graph.branchingModel', 'simple');
+				expect(config.graph.branchingModel).toBe(GraphBranchingModel.Simple);
+			});
+
+			it('Should return the default value (GraphBranchingModel.None) when the configuration value is unknown', () => {
+				expect(config.graph.branchingModel).toBe(GraphBranchingModel.None);
 			});
 		});
 
@@ -2274,6 +2302,17 @@ describe('Config', () => {
 	describe('openToTheRepoOfTheActiveTextEditorDocument', testBooleanExtensionSetting('openToTheRepoOfTheActiveTextEditorDocument', 'openToTheRepoOfTheActiveTextEditorDocument', false));
 
 	describe('referenceLabels', () => {
+		describe('style', () => {
+			it('Should return ReferenceLabelsStyle.Minimal when the configuration value is "minimal"', () => {
+				vscode.mockExtensionSettingReturnValue('referenceLabels.style', 'minimal');
+				expect(config.referenceLabels.style).toBe(ReferenceLabelsStyle.Minimal);
+			});
+
+			it('Should return ReferenceLabelsStyle.Badge by default', () => {
+				expect(config.referenceLabels.style).toBe(ReferenceLabelsStyle.Badge);
+			});
+		});
+
 		describe('combineLocalAndRemoteBranchLabels', () => {
 			it('Should return TRUE when the configuration value is TRUE', () => {
 				// Setup

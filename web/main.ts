@@ -810,8 +810,11 @@ class GitGraphView {
 		const colVisibility = this.getColumnVisibility();
 		const currentHash = this.commits.length > 0 && this.commits[0].hash === UNCOMMITTED ? UNCOMMITTED : this.commitHead;
 		const vertexColours = this.graph.getVertexColours();
+		const useSemanticColours = this.config.graph.branchingModel !== GG.GraphBranchingModel.None;
+		const vertexColourHexes = useSemanticColours ? this.graph.getVertexColourHexes() : [];
 		const widthsAtVertices = this.config.referenceLabels.branchLabelsAlignedToGraph ? this.graph.getWidthsAtVertices() : [];
 		const mutedCommits = this.graph.getMutedCommits(currentHash);
+		this.tableElem.classList.toggle('minimalRefLabels', this.config.referenceLabels.style === GG.ReferenceLabelsStyle.Minimal);
 		const textFormatter = new TextFormatter(this.commits, this.gitRepos[this.currentRepo].issueLinkingConfig, {
 			emoji: true,
 			issueLinking: true,
@@ -865,7 +868,7 @@ class GitGraphView {
 				) + '."></span>'
 				: '';
 
-			html += '<tr class="commit' + (commit.hash === currentHash ? ' current' : '') + (mutedCommits[i] ? ' mute' : '') + '"' + (commit.hash !== UNCOMMITTED ? '' : ' id="uncommittedChanges"') + ' data-id="' + i + '" data-color="' + vertexColours[i] + '">' +
+			html += '<tr class="commit' + (commit.hash === currentHash ? ' current' : '') + (mutedCommits[i] ? ' mute' : '') + '"' + (commit.hash !== UNCOMMITTED ? '' : ' id="uncommittedChanges"') + ' data-id="' + i + '" data-color="' + vertexColours[i] + '"' + (useSemanticColours ? ' style="--git-graph-color:' + vertexColourHexes[i] + '"' : '') + '>' +
 				(this.config.referenceLabels.branchLabelsAlignedToGraph ? '<td>' + (refBranches !== '' ? '<span style="margin-left:' + (widthsAtVertices[i] - 4) + 'px"' + refBranches.substring(5) : '') + '</td><td><span class="description">' + commitDot : '<td></td><td><span class="description">' + commitDot + refBranches) + (this.config.referenceLabels.tagLabelsOnRight ? message + refTags : refTags + message) + '</span></td>' +
 				(colVisibility.date ? '<td class="dateCol text" title="' + date.title + '">' + date.formatted + '</td>' : '') +
 				(colVisibility.author ? '<td class="authorCol text" title="' + escapeHtml(commit.author + ' <' + commit.email + '>') + '">' + (this.config.fetchAvatars ? '<span class="avatar" data-email="' + escapeHtml(commit.email) + '">' + (typeof this.avatars[commit.email] === 'string' ? '<img class="avatarImg" src="' + this.avatars[commit.email] + '">' : '') + '</span>' : '') + escapeHtml(commit.author) + '</td>' : '') +
@@ -2004,6 +2007,7 @@ class GitGraphView {
 				active = scrollTop > 0;
 				this.scrollShadowElem.className = active ? CLASS_ACTIVE : '';
 			}
+			this.graph.onScroll();
 
 			if (this.config.loadMoreCommitsAutomatically && this.moreCommitsAvailable && !this.currentRepoRefreshState.inProgress) {
 				const viewHeight = this.viewElem.clientHeight, contentHeight = this.viewElem.scrollHeight;
@@ -2726,6 +2730,7 @@ class GitGraphView {
 
 	private makeCdvResizable() {
 		let prevY = -1;
+		let resizeRafId: number | null = null;
 
 		const processResizingCdvHeight: EventListener = (e) => {
 			if (prevY < 0) return;
@@ -2740,12 +2745,22 @@ class GitGraphView {
 				this.gitRepos[this.currentRepo].cdvHeight = height;
 				let elem = document.getElementById('cdv');
 				if (elem !== null) this.setCdvHeight(elem, isDocked);
-				if (!isDocked) this.renderGraph();
+				if (!isDocked && resizeRafId === null) {
+					resizeRafId = requestAnimationFrame(() => {
+						resizeRafId = null;
+						this.renderGraph();
+					});
+				}
 			}
 		};
 		const stopResizingCdvHeight: EventListener = (e) => {
 			if (prevY < 0) return;
 			processResizingCdvHeight(e);
+			if (resizeRafId !== null) {
+				cancelAnimationFrame(resizeRafId);
+				resizeRafId = null;
+				if (!this.isCdvDocked()) this.renderGraph();
+			}
 			this.saveRepoState();
 			prevY = -1;
 			eventOverlay.remove();

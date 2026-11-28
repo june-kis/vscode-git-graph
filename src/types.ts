@@ -284,6 +284,7 @@ export interface CommitDetailsViewConfig {
 export interface GraphConfig {
 	readonly colours: ReadonlyArray<string>;
 	readonly style: GraphStyle;
+	readonly branchingModel: GraphBranchingModel;
 	readonly grid: { x: number, y: number, offsetX: number, offsetY: number, expandY: number };
 	readonly uncommittedChanges: GraphUncommittedChangesStyle;
 }
@@ -318,6 +319,7 @@ export interface OnRepoLoadConfig {
 export interface ReferenceLabelsConfig {
 	readonly branchLabelsAlignedToGraph: boolean;
 	readonly combineLocalAndRemoteBranchLabels: boolean;
+	readonly style: ReferenceLabelsStyle;
 	readonly tagLabelsOnRight: boolean;
 }
 
@@ -516,7 +518,19 @@ export const enum FileViewType {
 
 export const enum GraphStyle {
 	Rounded,
-	Angular
+	Angular,
+	Rail
+}
+
+export const enum GraphBranchingModel {
+	None,
+	GitFlow,
+	Simple
+}
+
+export const enum ReferenceLabelsStyle {
+	Badge,
+	Minimal
 }
 
 export const enum GraphUncommittedChangesStyle {

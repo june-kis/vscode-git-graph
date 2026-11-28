@@ -54,6 +54,7 @@ export class CommandManager extends Disposable {
 		this.registerCommand('git-graph.endAllWorkspaceCodeReviews', () => this.endAllWorkspaceCodeReviews());
 		this.registerCommand('git-graph.endSpecificWorkspaceCodeReview', () => this.endSpecificWorkspaceCodeReview());
 		this.registerCommand('git-graph.resumeWorkspaceCodeReview', () => this.resumeWorkspaceCodeReview());
+		this.registerCommand('git-graph.selectGraphStyle', () => this.selectGraphStyle());
 		this.registerCommand('git-graph.version', () => this.version());
 		this.registerCommand('git-graph.openFile', (arg) => this.openFile(arg));
 
@@ -397,9 +398,79 @@ export class CommandManager extends Disposable {
 			}
 		);
 	}
+
+	/**
+	 * The method run when the `git-graph.selectGraphStyle` command is invoked.
+	 */
+	private selectGraphStyle() {
+		const config = vscode.workspace.getConfiguration('git-graph');
+		const currentStyle = config.get<string>('graph.style', 'rounded');
+		const currentModel = config.get<string>('graph.branchingModel', 'none');
+		const currentRefStyle = config.get<string>('referenceLabels.style', 'badge');
+
+		const items: GraphStyleQuickPickItem[] = [
+			{
+				label: 'Rail (git-bahn style) — GitFlow + Minimal Labels',
+				description: currentStyle === 'rail' && currentModel === 'git-flow' && currentRefStyle === 'minimal' ? 'Current' : undefined,
+				detail: 'Orthogonal rounded rails, merge arrows, merge rings, GitFlow fixed lanes/colours, and (branch) text labels.',
+				graphStyle: 'rail',
+				branchingModel: 'git-flow',
+				referenceLabelsStyle: 'minimal'
+			},
+			{
+				label: 'Rail (git-bahn style) — Graph Only',
+				description: currentStyle === 'rail' && currentModel === 'none' && currentRefStyle === 'badge' ? 'Current' : undefined,
+				detail: 'Orthogonal rounded rails, merge arrows, and merge rings with default lane layout and badge labels.',
+				graphStyle: 'rail',
+				branchingModel: 'none',
+				referenceLabelsStyle: 'badge'
+			},
+			{
+				label: 'Rounded (Default)',
+				description: currentStyle === 'rounded' && currentModel === 'none' && currentRefStyle === 'badge' ? 'Current' : undefined,
+				detail: 'Smooth curves with default lane layout and badge labels.',
+				graphStyle: 'rounded',
+				branchingModel: 'none',
+				referenceLabelsStyle: 'badge'
+			},
+			{
+				label: 'Angular',
+				description: currentStyle === 'angular' && currentModel === 'none' && currentRefStyle === 'badge' ? 'Current' : undefined,
+				detail: 'Angular branch transitions with default lane layout and badge labels.',
+				graphStyle: 'angular',
+				branchingModel: 'none',
+				referenceLabelsStyle: 'badge'
+			}
+		];
+
+		vscode.window.showQuickPick(items, {
+			placeHolder: 'Select a Git Graph visual style preset'
+		}).then(async (selected) => {
+			if (!selected) return;
+			try {
+				await Promise.all([
+					config.update('graph.style', selected.graphStyle, vscode.ConfigurationTarget.Global),
+					config.update('graph.branchingModel', selected.branchingModel, vscode.ConfigurationTarget.Global),
+					config.update('referenceLabels.style', selected.referenceLabelsStyle, vscode.ConfigurationTarget.Global)
+				]);
+				if (GitGraphView.currentPanel) {
+					GitGraphView.currentPanel.reload();
+				}
+				showInformationMessage('Git Graph style updated to "' + selected.label + '".');
+			} catch (_) {
+				showErrorMessage('Unable to update Git Graph style settings.');
+			}
+		}, () => { });
+	}
 }
 
 interface CodeReviewQuickPickItem extends vscode.QuickPickItem {
 	codeReviewRepo: string;
 	codeReviewId: string;
+}
+
+interface GraphStyleQuickPickItem extends vscode.QuickPickItem {
+	graphStyle: string;
+	branchingModel: string;
+	referenceLabelsStyle: string;
 }

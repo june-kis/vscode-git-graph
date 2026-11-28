@@ -85,6 +85,11 @@
 			},
 			{
 				"category": "Git Graph",
+				"command": "git-graph.selectGraphStyle",
+				"title": "Select Graph Style..."
+			},
+			{
+				"category": "Git Graph",
 				"command": "git-graph.version",
 				"title": "Get Version Information"
 			},
@@ -742,15 +747,32 @@
 					],
 					"description": "Specifies the colours used on the graph."
 				},
+				"git-graph.graph.branchingModel": {
+					"type": "string",
+					"enum": [
+						"none",
+						"git-flow",
+						"simple"
+					],
+					"enumDescriptions": [
+						"Assign lanes and colours dynamically in commit order (default).",
+						"Organise lanes and semantic colours according to GitFlow (master/main, hotfix, release, develop, feature).",
+						"Organise lanes and semantic colours according to a simple model (master/main and feature branches)."
+					],
+					"default": "none",
+					"description": "Specifies a branching model used to assign fixed lanes and semantic colours on the graph."
+				},
 				"git-graph.graph.style": {
 					"type": "string",
 					"enum": [
 						"rounded",
-						"angular"
+						"angular",
+						"rail"
 					],
 					"enumDescriptions": [
 						"Use smooth curves when transitioning between branches on the graph.",
-						"Use angular lines when transitioning between branches on the graph."
+						"Use angular lines when transitioning between branches on the graph.",
+						"Use orthogonal rounded-corner rail lines, merge direction arrows, merge rings, and node halos (git-bahn style)."
 					],
 					"default": "rounded",
 					"description": "Specifies the style of the graph."
@@ -975,6 +997,19 @@
 					"type": "boolean",
 					"default": true,
 					"description": "Combine local and remote branch labels if they refer to the same branch, and are on the same commit."
+				},
+				"git-graph.referenceLabels.style": {
+					"type": "string",
+					"enum": [
+						"badge",
+						"minimal"
+					],
+					"enumDescriptions": [
+						"Display branch and tag labels as rounded badges with icons (default).",
+						"Display branch and tag labels as clean coloured parenthesised text (e.g. (develop), (master))."
+					],
+					"default": "badge",
+					"description": "Specifies the visual style of branch and tag reference labels."
 				},
 				"git-graph.repository.commits.fetchAvatars": {
 					"type": "boolean",
