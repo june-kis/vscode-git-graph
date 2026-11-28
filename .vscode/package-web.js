@@ -1,6 +1,6 @@
-const cp = require('child_process');
 const fs = require('fs');
 const path = require('path');
+const UglifyJS = require('uglify-js');
 
 const MEDIA_DIRECTORY = './media';
 const STYLES_DIRECTORY = './web/styles';
@@ -11,7 +11,6 @@ const UTILS_JS_FILE = 'utils.js';
 
 const OUTPUT_MIN_CSS_FILE = 'out.min.css';
 const OUTPUT_MIN_JS_FILE = 'out.min.js';
-const OUTPUT_TMP_JS_FILE = 'out.tmp.js';
 
 const DEBUG = process.argv.length > 2 && process.argv[2] === 'debug';
 
@@ -45,18 +44,19 @@ packageJsFiles.forEach((fileName) => {
 	jsFileContents += fs.readFileSync(fileName).toString().replace(/^"use strict";\r?\n/, '') + '\r\n';
 	fs.unlinkSync(fileName);
 });
-fs.writeFileSync(path.join(MEDIA_DIRECTORY, OUTPUT_TMP_JS_FILE), '"use strict";\r\n(function(document, window){\r\n' + jsFileContents + '})(document, window);\r\n');
 
 
-// Run uglifyjs with the required arguments
+// Minify with the UglifyJS API to avoid shell and platform-specific command resolution.
 try {
-	const stdout = cp.execSync('uglifyjs ' + path.join(MEDIA_DIRECTORY, OUTPUT_TMP_JS_FILE) + ' ' + (DEBUG ? '-b' : '--mangle') + ' --output ' + path.join(MEDIA_DIRECTORY, OUTPUT_MIN_JS_FILE)).toString();
-	console.log('');
-	if (stdout !== '') console.log(stdout);
-	fs.unlinkSync(path.join(MEDIA_DIRECTORY, OUTPUT_TMP_JS_FILE));
+	const result = UglifyJS.minify(
+		'"use strict";\r\n(function(document, window){\r\n' + jsFileContents + '})(document, window);\r\n',
+		{ compress: false, mangle: DEBUG ? false : { reserved: ['getFileListForClipboard'] }, output: { beautify: DEBUG } }
+	);
+	if (result.error) throw result.error;
+	fs.writeFileSync(path.join(MEDIA_DIRECTORY, OUTPUT_MIN_JS_FILE), result.code);
 } catch (err) {
-	console.log('ERROR:');
-	console.log(err);
+	console.error('ERROR:');
+	console.error(err);
 	process.exit(1);
 }
 

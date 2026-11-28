@@ -5,3 +5,5 @@ out
 *.vsix
 
 graphify-out/
+
+md-files/

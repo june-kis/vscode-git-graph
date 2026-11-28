@@ -321,13 +321,17 @@ code{
 #cdvContent{
 	position:absolute;
 	left:0;
-	right:32px;
+	right:36px;
 }
 
 #cdvControls{
 	position:absolute;
 	right:0;
-	width:32px;
+	width:36px;
+	box-sizing:border-box;
+	display:flex;
+	flex-direction:column;
+	align-items:center;
 	overflow-x:hidden;
 	overflow-y:auto;
 	scrollbar-width:none;
@@ -343,6 +347,9 @@ code{
 	height:24px;
 	cursor:pointer;
 }
+#cdvControls .cdvControlBtn{
+	flex:0 0 24px;
+}
 .cdvControlBtn.active{
 	background-color:rgba(128,128,128,0.25);
 }
@@ -356,6 +363,10 @@ code{
 
 #cdvCopyFileList{
 	border-radius:4px;
+	background-color:rgba(128,128,128,0.08);
+}
+#cdvCopyFileList:hover{
+	background-color:var(--vscode-toolbar-hoverBackground,rgba(128,128,128,0.2));
 }
 
 #cdvFileViewTypeTree{
@@ -391,6 +402,19 @@ code{
 }
 .cdvControlBtn.active:hover svg{
 	fill-opacity:0.9;
+}
+#cdvCopyFileList svg{
+	position:absolute;
+	display:block;
+	width:20px;
+	height:20px;
+	left:2px;
+	top:2px;
+	fill:var(--vscode-editor-foreground);
+	fill-opacity:0.75;
+}
+#cdvCopyFileList:hover svg{
+	fill-opacity:1;
 }
 
 #cdvSummary, #cdvFiles, #cdvLoading{

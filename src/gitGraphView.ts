@@ -8,7 +8,7 @@ import { Logger } from './logger';
 import { RepoFileWatcher } from './repoFileWatcher';
 import { RepoManager } from './repoManager';
 import { ErrorInfo, GitConfigLocation, GitGraphViewInitialState, GitPushBranchMode, GitRepoSet, LoadGitGraphViewTo, RequestMessage, ResponseMessage, TabIconColourTheme } from './types';
-import { UNABLE_TO_FIND_GIT_MSG, UNCOMMITTED, archive, copyFilePathToClipboard, copyToClipboard, createPullRequest, getNonce, openExtensionSettings, openExternalUrl, openFile, showErrorMessage, viewDiff, viewDiffWithWorkingFile, viewFileAtRevision, viewScm } from './utils';
+import { UNABLE_TO_FIND_GIT_MSG, UNCOMMITTED, archive, copyFilePathToClipboard, copyToClipboard, createPullRequest, getNonce, openExtensionSettings, openExternalUrl, openFile, showErrorMessage, showInformationMessage, viewDiff, viewDiffWithWorkingFile, viewFileAtRevision, viewScm } from './utils';
 import { Disposable, toDisposable } from './utils/disposable';
 
 /**
@@ -267,13 +267,19 @@ export class GitGraphView extends Disposable {
 					error: await copyFilePathToClipboard(msg.repo, msg.filePath, msg.absolute)
 				});
 				break;
-			case 'copyToClipboard':
+			case 'copyToClipboard': {
+				const clipboardText = msg.type === 'File List' && process.platform === 'win32'
+					? msg.data.replace(/\r\n|\r|\n/g, '\r\n')
+					: msg.data;
+				const error = await copyToClipboard(clipboardText);
 				this.sendMessage({
 					command: 'copyToClipboard',
 					type: msg.type,
-					error: await copyToClipboard(msg.data)
+					error: error
 				});
+				if (error === null && msg.type === 'File List') showInformationMessage('Changed file list copied to clipboard.');
 				break;
+			}
 			case 'createArchive':
 				this.sendMessage({
 					command: 'createArchive',
