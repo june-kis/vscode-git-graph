@@ -35,7 +35,9 @@
 	"extensionKind": [
 		"workspace"
 	],
-	"activationEvents": [],
+	"activationEvents": [
+		"onStartupFinished"
+	],
 	"main": "./out/extension.js",
 	"contributes": {
 		"commands": [
@@ -1178,7 +1180,7 @@
 				"git-graph.showStatusBarItem": {
 					"type": "boolean",
 					"default": true,
-					"description": "Show a Status Bar Item that opens the Git Graph View when clicked."
+					"description": "Show a Status Bar Item that opens the Git Graph View when clicked, even if no repositories have been discovered."
 				},
 				"git-graph.sourceCodeProviderIntegrationLocation": {
 					"type": "string",

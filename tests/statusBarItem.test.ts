@@ -4,17 +4,14 @@ jest.mock('../src/logger');
 
 import { ConfigurationChangeEvent } from 'vscode';
 import { Logger } from '../src/logger';
-import { RepoChangeEvent } from '../src/repoManager';
 import { StatusBarItem } from '../src/statusBarItem';
 import { EventEmitter } from '../src/utils/event';
 
 const vscodeStatusBarItem = vscode.mocks.statusBarItem;
-let onDidChangeRepos: EventEmitter<RepoChangeEvent>;
 let onDidChangeConfiguration: EventEmitter<ConfigurationChangeEvent>;
 let logger: Logger;
 
 beforeAll(() => {
-	onDidChangeRepos = new EventEmitter<RepoChangeEvent>();
 	onDidChangeConfiguration = new EventEmitter<ConfigurationChangeEvent>();
 	logger = new Logger();
 });
@@ -29,9 +26,10 @@ describe('StatusBarItem', () => {
 		vscode.mockExtensionSettingReturnValue('showStatusBarItem', true);
 
 		// Run
-		const statusBarItem = new StatusBarItem(1, onDidChangeRepos.subscribe, onDidChangeConfiguration.subscribe, logger);
+		const statusBarItem = new StatusBarItem(onDidChangeConfiguration.subscribe, logger);
 
 		// Assert
+		expect(vscode.window.createStatusBarItem).toHaveBeenCalledWith(vscode.StatusBarAlignment.Right, -100);
 		expect(vscodeStatusBarItem.text).toBe('Git Graph');
 		expect(vscodeStatusBarItem.tooltip).toBe('View Git Graph');
 		expect(vscodeStatusBarItem.command).toBe('git-graph.view');
@@ -43,53 +41,15 @@ describe('StatusBarItem', () => {
 
 		// Asset
 		expect(vscodeStatusBarItem.dispose).toHaveBeenCalledTimes(1);
-		expect(onDidChangeRepos['listeners']).toHaveLength(0);
 		expect(onDidChangeConfiguration['listeners']).toHaveLength(0);
 	});
 
-	it('Should hide the Status Bar Item after the number of repositories becomes zero', () => {
+	it('Should show the Status Bar Item when no repositories are known', () => {
 		// Setup
 		vscode.mockExtensionSettingReturnValue('showStatusBarItem', true);
 
 		// Run
-		const statusBarItem = new StatusBarItem(1, onDidChangeRepos.subscribe, onDidChangeConfiguration.subscribe, logger);
-
-		// Assert
-		expect(vscodeStatusBarItem.show).toHaveBeenCalledTimes(1);
-		expect(vscodeStatusBarItem.hide).toHaveBeenCalledTimes(0);
-
-		// Run
-		onDidChangeRepos.emit({
-			repos: {},
-			numRepos: 0,
-			loadRepo: null
-		});
-
-		// Assert
-		expect(vscodeStatusBarItem.show).toHaveBeenCalledTimes(1);
-		expect(vscodeStatusBarItem.hide).toHaveBeenCalledTimes(1);
-
-		// Teardown
-		statusBarItem.dispose();
-	});
-
-	it('Should show the Status Bar Item after the number of repositories increases above zero', () => {
-		// Setup
-		vscode.mockExtensionSettingReturnValue('showStatusBarItem', true);
-
-		// Run
-		const statusBarItem = new StatusBarItem(0, onDidChangeRepos.subscribe, onDidChangeConfiguration.subscribe, logger);
-
-		// Assert
-		expect(vscodeStatusBarItem.show).toHaveBeenCalledTimes(0);
-		expect(vscodeStatusBarItem.hide).toHaveBeenCalledTimes(0);
-
-		// Run
-		onDidChangeRepos.emit({
-			repos: {},
-			numRepos: 1,
-			loadRepo: null
-		});
+		const statusBarItem = new StatusBarItem(onDidChangeConfiguration.subscribe, logger);
 
 		// Assert
 		expect(vscodeStatusBarItem.show).toHaveBeenCalledTimes(1);
@@ -104,7 +64,7 @@ describe('StatusBarItem', () => {
 		vscode.mockExtensionSettingReturnValue('showStatusBarItem', true);
 
 		// Run
-		const statusBarItem = new StatusBarItem(1, onDidChangeRepos.subscribe, onDidChangeConfiguration.subscribe, logger);
+		const statusBarItem = new StatusBarItem(onDidChangeConfiguration.subscribe, logger);
 
 		// Assert
 		expect(vscodeStatusBarItem.show).toHaveBeenCalledTimes(1);
@@ -129,7 +89,7 @@ describe('StatusBarItem', () => {
 		vscode.mockExtensionSettingReturnValue('showStatusBarItem', true);
 
 		// Run
-		const statusBarItem = new StatusBarItem(1, onDidChangeRepos.subscribe, onDidChangeConfiguration.subscribe, logger);
+		const statusBarItem = new StatusBarItem(onDidChangeConfiguration.subscribe, logger);
 
 		// Assert
 		expect(vscodeStatusBarItem.show).toHaveBeenCalledTimes(1);

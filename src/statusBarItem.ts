@@ -1,7 +1,6 @@
 import * as vscode from 'vscode';
 import { getConfig } from './config';
 import { Logger } from './logger';
-import { RepoChangeEvent } from './repoManager';
 import { Disposable } from './utils/disposable';
 import { Event } from './utils/event';
 
@@ -12,27 +11,22 @@ export class StatusBarItem extends Disposable {
 	private readonly logger: Logger;
 	private readonly statusBarItem: vscode.StatusBarItem;
 	private isVisible: boolean = false;
-	private numRepos: number = 0;
 
 	/**
 	 * Creates the Git Graph Status Bar Item.
-	 * @param repoManager The Git Graph RepoManager instance.
 	 * @param logger The Git Graph Logger instance.
 	 */
-	constructor(initialNumRepos: number, onDidChangeRepos: Event<RepoChangeEvent>, onDidChangeConfiguration: Event<vscode.ConfigurationChangeEvent>, logger: Logger) {
+	constructor(onDidChangeConfiguration: Event<vscode.ConfigurationChangeEvent>, logger: Logger) {
 		super();
 		this.logger = logger;
 
-		const statusBarItem = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 1);
+		const statusBarItem = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Right, -100);
 		statusBarItem.text = 'Git Graph';
 		statusBarItem.tooltip = 'View Git Graph';
 		statusBarItem.command = 'git-graph.view';
 		this.statusBarItem = statusBarItem;
 
 		this.registerDisposables(
-			onDidChangeRepos((event) => {
-				this.setNumRepos(event.numRepos);
-			}),
 			onDidChangeConfiguration((event) => {
 				if (event.affectsConfiguration('git-graph.showStatusBarItem')) {
 					this.refresh();
@@ -41,23 +35,14 @@ export class StatusBarItem extends Disposable {
 			statusBarItem
 		);
 
-		this.setNumRepos(initialNumRepos);
-	}
-
-	/**
-	 * Sets the number of repositories known to Git Graph, before refreshing the Status Bar Item.
-	 * @param numRepos The number of repositories known to Git Graph.
-	 */
-	private setNumRepos(numRepos: number) {
-		this.numRepos = numRepos;
 		this.refresh();
 	}
 
 	/**
-	 * Show or hide the Status Bar Item according to the configured value of `git-graph.showStatusBarItem`, and the number of repositories known to Git Graph.
+	 * Show or hide the Status Bar Item according to the configured value of `git-graph.showStatusBarItem`.
 	 */
 	private refresh() {
-		const shouldBeVisible = getConfig().showStatusBarItem && this.numRepos > 0;
+		const shouldBeVisible = getConfig().showStatusBarItem;
 		if (this.isVisible !== shouldBeVisible) {
 			if (shouldBeVisible) {
 				this.statusBarItem.show();
