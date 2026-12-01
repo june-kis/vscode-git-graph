@@ -1,9 +1,14 @@
+import * as fs from 'fs';
 import * as path from 'path';
 import * as vscode from 'vscode';
+import { decode, encodingExists } from 'iconv-lite';
+import { getConfig } from './config';
 import { DataSource } from './dataSource';
 import { GitFileStatus } from './types';
 import { UNCOMMITTED, getPathFromStr, showErrorMessage } from './utils';
 import { Disposable, toDisposable } from './utils/disposable';
+
+export const WORKING_FILE = 'WORKING_FILE';
 
 export const enum DiffSide {
 	Old,
@@ -42,7 +47,7 @@ export class DiffDocProvider extends Disposable implements vscode.TextDocumentCo
 	}
 
 	/**
-	 * Provides the content of a text document at a specific Git revision.
+	 * Provides the content of a text document at a Git revision or from the working tree.
 	 * @param uri The `git-graph://file.ext?encoded-data` URI.
 	 * @returns The content of the text document.
 	 */
@@ -56,6 +61,19 @@ export class DiffDocProvider extends Disposable implements vscode.TextDocumentCo
 		if (!request.exists) {
 			// Return empty file (used for one side of added / deleted file diff)
 			return '';
+		}
+
+		if (request.commit === WORKING_FILE) {
+			return fs.promises.readFile(path.join(request.repo, request.filePath)).then(
+				(contents) => {
+					const encoding = getConfig(request.repo).fileEncoding;
+					return decode(contents, encodingExists(encoding) ? encoding : 'utf8');
+				},
+				(error: NodeJS.ErrnoException) => {
+					showErrorMessage('Unable to retrieve file: ' + error.message);
+					return '';
+				}
+			);
 		}
 
 		return this.dataSource.getCommitFile(request.repo, request.commit, request.filePath).then(
@@ -111,7 +129,7 @@ type DiffDocUriData = {
  * Produce the URI of a file to be used in the Visual Studio Diff View.
  * @param repo The repository the file is within.
  * @param filePath The path of the file.
- * @param commit The commit hash specifying the revision of the file.
+ * @param commit The commit hash specifying the file revision, or `WORKING_FILE` for working tree contents.
  * @param type The Git file status of the change.
  * @param diffSide The side of the Diff View that this URI will be displayed on.
  * @returns A URI of the form `git-graph://file.ext?encoded-data` or `file://path/file.ext`

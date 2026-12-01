@@ -3,10 +3,11 @@ jest.mock('vscode', () => vscode, { virtual: true });
 jest.mock('../src/dataSource');
 jest.mock('../src/logger');
 
+import * as fs from 'fs';
 import * as path from 'path';
 import { ConfigurationChangeEvent } from 'vscode';
 import { DataSource } from '../src/dataSource';
-import { DiffDocProvider, DiffSide, decodeDiffDocUri, encodeDiffDocUri } from '../src/diffDocProvider';
+import { DiffDocProvider, DiffSide, WORKING_FILE, decodeDiffDocUri, encodeDiffDocUri } from '../src/diffDocProvider';
 import { Logger } from '../src/logger';
 import { GitFileStatus } from '../src/types';
 import { GitExecutable, UNCOMMITTED } from '../src/utils';
@@ -115,6 +116,25 @@ describe('DiffDocProvider', () => {
 
 		// Assert
 		expect(docContents).toBe('');
+
+		// Teardown
+		diffDocProvider.dispose();
+	});
+
+	it('Should provide working file contents for a WORKING_FILE URI', async () => {
+		// Setup
+		const uri = encodeDiffDocUri('/repo', 'path/to/file.txt', WORKING_FILE, GitFileStatus.Modified, DiffSide.New);
+		const spyOnReadFile = jest.spyOn(fs.promises, 'readFile').mockResolvedValueOnce(Buffer.from('working-file-contents'));
+		const spyOnGetCommitFile = jest.spyOn(dataSource, 'getCommitFile');
+
+		// Run
+		const diffDocProvider = new DiffDocProvider(dataSource);
+		const docContents = await diffDocProvider.provideTextDocumentContent(uri);
+
+		// Assert
+		expect(docContents).toBe('working-file-contents');
+		expect(spyOnReadFile).toHaveBeenCalledWith(path.join('/repo', 'path/to/file.txt'));
+		expect(spyOnGetCommitFile).not.toHaveBeenCalled();
 
 		// Teardown
 		diffDocProvider.dispose();

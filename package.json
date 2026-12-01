@@ -99,6 +99,11 @@
 				"title": "Open File",
 				"icon": "$(go-to-file)",
 				"enablement": "isInDiffEditor && resourceScheme == git-graph && git-graph:codiconsSupported"
+			},
+			{
+				"category": "Git Graph",
+				"command": "git-graph.showFileHistory",
+				"title": "Show File History"
 			}
 		],
 		"configuration": {
@@ -1521,6 +1526,13 @@
 				{
 					"command": "git-graph.openFile",
 					"when": "isInDiffEditor && resourceScheme == git-graph && git-graph:codiconsSupported"
+				}
+			],
+			"editor/context": [
+				{
+					"command": "git-graph.showFileHistory",
+					"group": "navigation@5",
+					"when": "editorTextFocus && resourceScheme == file && !isInDiffEditor"
 				}
 			],
 			"editor/title": [

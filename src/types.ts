@@ -912,6 +912,12 @@ export interface ResponseFetchIntoLocalBranch extends ResponseWithErrorInfo {
 	readonly command: 'fetchIntoLocalBranch';
 }
 
+export interface RequestGetFileHistoryCommits extends RepoRequest {
+	readonly command: 'getFileHistoryCommits';
+	readonly filePath: string;
+	readonly commitHash: string;
+}
+
 export interface RequestLoadCommits extends RepoRequest {
 	readonly command: 'loadCommits';
 	readonly refreshId: number;
@@ -1245,6 +1251,24 @@ export interface ResponseViewDiffWithWorkingFile extends ResponseWithErrorInfo {
 	readonly command: 'viewDiffWithWorkingFile';
 }
 
+export interface RequestViewFileDiffWithWorkingFile extends RepoRequest {
+	readonly command: 'viewFileDiffWithWorkingFile';
+	readonly filePath: string;
+	readonly commitHash: string;
+}
+export interface ResponseViewFileDiffWithWorkingFile extends ResponseWithErrorInfo {
+	readonly command: 'viewFileDiffWithWorkingFile';
+}
+
+export interface RequestViewFileDiffWithPreviousCommit extends RepoRequest {
+	readonly command: 'viewFileDiffWithPreviousCommit';
+	readonly filePath: string;
+	readonly commitHash: string;
+}
+export interface ResponseViewFileDiffWithPreviousCommit extends ResponseWithErrorInfo {
+	readonly command: 'viewFileDiffWithPreviousCommit';
+}
+
 export interface RequestViewFileAtRevision extends RepoRequest {
 	readonly command: 'viewFileAtRevision';
 	readonly hash: string;
@@ -1291,6 +1315,7 @@ export type RequestMessage =
 	| RequestFetch
 	| RequestFetchAvatar
 	| RequestFetchIntoLocalBranch
+	| RequestGetFileHistoryCommits
 	| RequestLoadCommits
 	| RequestLoadConfig
 	| RequestLoadRepoInfo
@@ -1322,6 +1347,8 @@ export type RequestMessage =
 	| RequestUpdateCodeReview
 	| RequestViewDiff
 	| RequestViewDiffWithWorkingFile
+	| RequestViewFileDiffWithPreviousCommit
+	| RequestViewFileDiffWithWorkingFile
 	| RequestViewFileAtRevision
 	| RequestViewScm;
 
@@ -1383,6 +1410,8 @@ export type ResponseMessage =
 	| ResponseUpdateCodeReview
 	| ResponseViewDiff
 	| ResponseViewDiffWithWorkingFile
+	| ResponseViewFileDiffWithPreviousCommit
+	| ResponseViewFileDiffWithWorkingFile
 	| ResponseViewFileAtRevision
 	| ResponseViewScm;
 

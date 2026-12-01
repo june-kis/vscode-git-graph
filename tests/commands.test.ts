@@ -9,12 +9,14 @@ jest.mock('../src/logger');
 jest.mock('../src/repoManager');
 
 import * as os from 'os';
+import * as path from 'path';
 import { ConfigurationChangeEvent } from 'vscode';
 import { AvatarManager } from '../src/avatarManager';
 import { CommandManager } from '../src/commands';
 import { DataSource } from '../src/dataSource';
 import { DiffSide, encodeDiffDocUri } from '../src/diffDocProvider';
 import { ExtensionState } from '../src/extensionState';
+import { FileHistoryView } from '../src/fileHistoryView';
 import { GitGraphView } from '../src/gitGraphView';
 import { Logger } from '../src/logger';
 import { RepoManager } from '../src/repoManager';
@@ -73,7 +75,7 @@ describe('CommandManager', () => {
 
 	it('Should construct a CommandManager, and be disposed', () => {
 		// Assert
-		expect(commandManager['disposables']).toHaveLength(12);
+		expect(commandManager['disposables']).toHaveLength(13);
 		expect(commandManager['gitExecutable']).toStrictEqual({
 			path: '/path/to/git',
 			version: '2.25.0'
@@ -233,6 +235,41 @@ describe('CommandManager', () => {
 			await waitForExpect(() => {
 				expect(spyOnLog).toHaveBeenCalledWith('Command Invoked: git-graph.view');
 				expect(spyOnGitGraphViewCreateOrShow).toHaveBeenCalledWith('/path/to/extension', dataSource, extensionState, avatarManager, repoManager, logger, { repo: '/path/to/workspace-folder' });
+			});
+		});
+	});
+
+	describe('git-graph.showFileHistory', () => {
+		it('Should open file history for the file in the editor', async () => {
+			// Setup
+			const repo = '/path/to/workspace-folder/repo';
+			const filePath = 'src/file.ts';
+			const commit = {
+				hash: '1a2b3c4d5e6f1a2b3c4d5e6f1a2b3c4d5e6f1a2b',
+				parents: [],
+				author: 'Test Author',
+				email: 'test@example.com',
+				date: 1587559258,
+				message: 'Initial commit',
+				heads: [],
+				tags: [],
+				remotes: [],
+				stash: null
+			};
+			jest.spyOn(dataSource, 'repoRoot').mockResolvedValueOnce(repo);
+			spyOnGetKnownRepo.mockResolvedValueOnce(repo);
+			jest.spyOn(dataSource, 'getFileHistoryCommits').mockResolvedValueOnce({ commits: [commit], error: null });
+			const spyOnFileHistoryViewOpen = jest.spyOn(FileHistoryView, 'open').mockResolvedValueOnce(undefined);
+
+			// Run
+			vscode.commands.executeCommand('git-graph.showFileHistory', vscode.Uri.file(path.join(repo, filePath)));
+
+			// Assert
+			await waitForExpect(() => {
+				expect(dataSource.repoRoot).toHaveBeenCalledWith(path.dirname(path.join(repo, filePath)));
+				expect(spyOnGetKnownRepo).toHaveBeenCalledWith(repo);
+				expect(dataSource.getFileHistoryCommits).toHaveBeenCalledWith(repo, filePath);
+				expect(spyOnFileHistoryViewOpen).toHaveBeenCalledWith(repo, filePath, null, [commit], dataSource);
 			});
 		});
 	});

@@ -2384,6 +2384,69 @@ describe('DataSource', () => {
 		});
 	});
 
+	describe('getFileHistoryCommits', () => {
+		it('Should return Git commits from the file history and pass the path as a literal Git argument', async () => {
+			// Setup
+			const hash = '1a2b3c4d5e6f1a2b3c4d5e6f1a2b3c4d5e6f1a2b';
+			const parentHash = '2b3c4d5e6f1a2b3c4d5e6f1a2b3c4d5e6f1a2b3c';
+			mockGitSuccessOnce(hash + 'XX7Nal-YARtTpjCikii9nJxER19D6diSyk-AWkPb' + parentHash + 'XX7Nal-YARtTpjCikii9nJxER19D6diSyk-AWkPbTest AuthorXX7Nal-YARtTpjCikii9nJxER19D6diSyk-AWkPbtest@mhutchie.comXX7Nal-YARtTpjCikii9nJxER19D6diSyk-AWkPb1587559258XX7Nal-YARtTpjCikii9nJxER19D6diSyk-AWkPbUpdate file\n');
+
+			// Run
+			const result = await dataSource.getFileHistoryCommits('/path/to/repo', '-dangerous[1].ts');
+
+			// Assert
+			expect(result).toStrictEqual({
+				commits: [{
+					hash: hash,
+					parents: [parentHash],
+					author: 'Test Author',
+					email: 'test@mhutchie.com',
+					date: 1587559258,
+					message: 'Update file',
+					heads: [],
+					tags: [],
+					remotes: [],
+					stash: null
+				}],
+				error: null
+			});
+			expect(spyOnSpawn).toHaveBeenCalledWith('/path/to/git', [
+				'-c',
+				'log.showSignature=false',
+				'log',
+				'--format=' + dataSource['gitFormatLog'],
+				'--date-order',
+				'--',
+				':(literal)-dangerous[1].ts'
+			], expect.objectContaining({ cwd: '/path/to/repo' }));
+		});
+
+		it('Should cancel previously running commit log processes', async () => {
+			// Setup
+			const process = new cp.ChildProcess();
+			const kill = jest.spyOn(process, 'kill').mockImplementation(() => true);
+			dataSource['activeGetCommitsProcesses'].add(process);
+			mockGitSuccessOnce('');
+
+			// Run
+			await dataSource.getFileHistoryCommits('/path/to/repo', 'file.ts');
+
+			// Assert
+			expect(kill).toHaveBeenCalledTimes(1);
+		});
+
+		it('Should return an error message thrown by git', async () => {
+			// Setup
+			mockGitThrowingErrorOnce('git log failed');
+
+			// Run
+			const result = await dataSource.getFileHistoryCommits('/path/to/repo', 'file.ts');
+
+			// Assert
+			expect(result).toStrictEqual({ commits: [], error: 'git log failed' });
+		});
+	});
+
 	describe('getConfig', () => {
 		it('Should return the config values', async () => {
 			// Setup

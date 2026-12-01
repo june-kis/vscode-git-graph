@@ -11,6 +11,7 @@ import { ConfigurationChangeEvent } from 'vscode';
 import { AvatarEvent, AvatarManager } from '../src/avatarManager';
 import { DataSource } from '../src/dataSource';
 import { ExtensionState } from '../src/extensionState';
+import { FileHistoryView } from '../src/fileHistoryView';
 import { GitGraphView, standardiseCspSource } from '../src/gitGraphView';
 import { Logger } from '../src/logger';
 import { RepoChangeEvent, RepoManager } from '../src/repoManager';
@@ -2226,6 +2227,45 @@ describe('GitGraphView', () => {
 			});
 		});
 
+		describe('getFileHistoryCommits', () => {
+			it('Should open a separate file history view and compare the selected revision with the working folder', async () => {
+				// Setup
+				const fileHistoryResolvedValue = {
+					commits: [{
+						hash: '1a2b3c4d5e6f1a2b3c4d5e6f1a2b3c4d5e6f1a2b',
+						parents: [],
+						author: 'Test Name',
+						email: 'test@mhutchie.com',
+						date: 1587559258,
+						message: 'Commit Message',
+						heads: [],
+						tags: [],
+						remotes: [],
+						stash: null
+					}],
+					error: null
+				};
+				const spyOnGetFileHistoryCommits = jest.spyOn(dataSource, 'getFileHistoryCommits');
+				const spyOnFileHistoryViewOpen = jest.spyOn(FileHistoryView, 'open').mockResolvedValueOnce(undefined);
+				spyOnGetFileHistoryCommits.mockResolvedValueOnce(fileHistoryResolvedValue);
+
+				// Run
+				onDidReceiveMessage({
+					command: 'getFileHistoryCommits',
+					repo: '/path/to/repo',
+					filePath: 'src/file.ts',
+					commitHash: fileHistoryResolvedValue.commits[0].hash
+				});
+
+				// Assert
+				await waitForExpect(() => {
+					expect(spyOnGetFileHistoryCommits).toHaveBeenCalledWith('/path/to/repo', 'src/file.ts');
+					expect(spyOnFileHistoryViewOpen).toHaveBeenCalledWith('/path/to/repo', 'src/file.ts', fileHistoryResolvedValue.commits[0].hash, fileHistoryResolvedValue.commits, dataSource);
+					expect(messages).toHaveLength(0);
+				});
+			});
+		});
+
 		describe('loadCommits', () => {
 			const getCommitsResolvedValue = {
 				commits: [
@@ -3564,6 +3604,58 @@ describe('GitGraphView', () => {
 							error: viewDiffWithWorkingFileResolvedValue
 						}
 					]);
+				});
+			});
+		});
+
+		describe('viewFileDiffWithWorkingFile', () => {
+			it('Should open a file-history diff with the working file', async () => {
+				// Setup
+				const result = null;
+				const spyOnViewFileDiffWithWorkingFile = jest.spyOn(utils, 'viewFileDiffWithWorkingFile');
+				spyOnViewFileDiffWithWorkingFile.mockResolvedValueOnce(result);
+
+				// Run
+				onDidReceiveMessage({
+					command: 'viewFileDiffWithWorkingFile',
+					repo: '/path/to/repo',
+					filePath: 'file.txt',
+					commitHash: '1a2b3c4d5e6f1a2b3c4d5e6f1a2b3c4d5e6f1a2b'
+				});
+
+				// Assert
+				await waitForExpect(() => {
+					expect(spyOnViewFileDiffWithWorkingFile).toHaveBeenCalledWith('/path/to/repo', 'file.txt', '1a2b3c4d5e6f1a2b3c4d5e6f1a2b3c4d5e6f1a2b', dataSource);
+					expect(messages).toStrictEqual([{
+						command: 'viewFileDiffWithWorkingFile',
+						error: result
+					}]);
+				});
+			});
+		});
+
+		describe('viewFileDiffWithPreviousCommit', () => {
+			it('Should open a file-history diff with the previous commit', async () => {
+				// Setup
+				const result = null;
+				const spyOnViewFileDiffWithPreviousCommit = jest.spyOn(utils, 'viewFileDiffWithPreviousCommit');
+				spyOnViewFileDiffWithPreviousCommit.mockResolvedValueOnce(result);
+
+				// Run
+				onDidReceiveMessage({
+					command: 'viewFileDiffWithPreviousCommit',
+					repo: '/path/to/repo',
+					filePath: 'file.txt',
+					commitHash: '1a2b3c4d5e6f1a2b3c4d5e6f1a2b3c4d5e6f1a2b'
+				});
+
+				// Assert
+				await waitForExpect(() => {
+					expect(spyOnViewFileDiffWithPreviousCommit).toHaveBeenCalledWith('/path/to/repo', 'file.txt', '1a2b3c4d5e6f1a2b3c4d5e6f1a2b3c4d5e6f1a2b', dataSource);
+					expect(messages).toStrictEqual([{
+						command: 'viewFileDiffWithPreviousCommit',
+						error: result
+					}]);
 				});
 			});
 		});

@@ -1,14 +1,16 @@
 import * as os from 'os';
+import * as path from 'path';
 import * as vscode from 'vscode';
 import { AvatarManager } from './avatarManager';
 import { getConfig } from './config';
 import { DataSource } from './dataSource';
 import { DiffDocProvider, decodeDiffDocUri } from './diffDocProvider';
 import { CodeReviewData, CodeReviews, ExtensionState } from './extensionState';
+import { FileHistoryView } from './fileHistoryView';
 import { GitGraphView } from './gitGraphView';
 import { Logger } from './logger';
 import { RepoManager } from './repoManager';
-import { GitExecutable, UNABLE_TO_FIND_GIT_MSG, VsCodeVersionRequirement, abbrevCommit, abbrevText, copyToClipboard, doesVersionMeetRequirement, getExtensionVersion, getPathFromUri, getRelativeTimeDiff, getRepoName, getSortedRepositoryPaths, isPathInWorkspace, openFile, resolveToSymbolicPath, showErrorMessage, showInformationMessage } from './utils';
+import { GitExecutable, UNABLE_TO_FIND_GIT_MSG, VsCodeVersionRequirement, abbrevCommit, abbrevText, copyToClipboard, doesVersionMeetRequirement, getExtensionVersion, getPathFromStr, getPathFromUri, getRelativeTimeDiff, getRepoName, getSortedRepositoryPaths, isPathInWorkspace, openFile, resolveToSymbolicPath, showErrorMessage, showInformationMessage } from './utils';
 import { Disposable } from './utils/disposable';
 import { Event } from './utils/event';
 
@@ -47,6 +49,7 @@ export class CommandManager extends Disposable {
 
 		// Register Extension Commands
 		this.registerCommand('git-graph.view', (arg) => this.view(arg));
+		this.registerCommand('git-graph.showFileHistory', (arg) => this.showFileHistory(arg));
 		this.registerCommand('git-graph.addGitRepository', () => this.addGitRepository());
 		this.registerCommand('git-graph.removeGitRepository', () => this.removeGitRepository());
 		this.registerCommand('git-graph.clearAvatarCache', () => this.clearAvatarCache());
@@ -122,6 +125,39 @@ export class CommandManager extends Disposable {
 		}
 
 		GitGraphView.createOrShow(this.context.extensionPath, this.dataSource, this.extensionState, this.avatarManager, this.repoManager, this.logger, loadRepo !== null ? { repo: loadRepo } : null);
+	}
+
+	private async showFileHistory(arg: unknown) {
+		const uri = arg !== null && typeof arg === 'object' && 'fsPath' in arg && typeof arg.fsPath === 'string'
+			? arg as vscode.Uri
+			: vscode.window.activeTextEditor?.document.uri;
+		if (uri === undefined || uri.scheme !== 'file') {
+			showErrorMessage('Unable to Show File History: no file is open in the active editor.');
+			return;
+		}
+
+		const absolutePath = getPathFromUri(uri);
+		const detectedRepo = await this.dataSource.repoRoot(path.dirname(absolutePath));
+		if (detectedRepo === null) {
+			showErrorMessage('Unable to Show File History: ' + absolutePath + ' is not in a Git repository.');
+			return;
+		}
+		const repo = await this.repoManager.getKnownRepo(detectedRepo) || detectedRepo;
+
+		const filePath = getPathFromStr(path.relative(repo, absolutePath));
+		if (filePath === '' || filePath === '..' || filePath.startsWith('../')) {
+			showErrorMessage('Unable to Show File History: ' + absolutePath + ' is outside the repository ' + repo + '.');
+			return;
+		}
+
+		const fileHistory = await this.dataSource.getFileHistoryCommits(repo, filePath);
+		if (fileHistory.error !== null) {
+			showErrorMessage('Unable to Load File History: ' + fileHistory.error);
+		} else if (fileHistory.commits.length === 0) {
+			showInformationMessage('No file history was found for ' + filePath + '.');
+		} else {
+			await FileHistoryView.open(repo, filePath, null, fileHistory.commits, this.dataSource);
+		}
 	}
 
 	/**

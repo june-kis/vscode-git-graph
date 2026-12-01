@@ -4,9 +4,9 @@ import * as path from 'path';
 import * as vscode from 'vscode';
 import { getConfig } from './config';
 import { DataSource } from './dataSource';
-import { DiffSide, encodeDiffDocUri } from './diffDocProvider';
+import { DiffSide, WORKING_FILE, encodeDiffDocUri } from './diffDocProvider';
 import { ExtensionState } from './extensionState';
-import { ErrorInfo, GitFileStatus, GitRepoSet, PullRequestConfig, PullRequestProvider, RepoDropdownOrder } from './types';
+import { ErrorInfo, GitCommit, GitFileStatus, GitRepoSet, PullRequestConfig, PullRequestProvider, RepoDropdownOrder } from './types';
 
 export const UNCOMMITTED = '*';
 export const UNABLE_TO_FIND_GIT_MSG = 'Unable to find a Git executable. Either: Set the Visual Studio Code Setting "git.path" to the path and filename of an existing Git executable, or install Git and restart Visual Studio Code.';
@@ -415,7 +415,7 @@ export async function openFile(repo: string, filePath: string, hash: string | nu
  * @param type The Git file status of the change.
  * @returns A promise resolving to the ErrorInfo of the executed command.
  */
-export function viewDiff(repo: string, fromHash: string, toHash: string, oldFilePath: string, newFilePath: string, type: GitFileStatus) {
+export function viewDiff(repo: string, fromHash: string, toHash: string, oldFilePath: string, newFilePath: string, type: GitFileStatus, viewColumn: vscode.ViewColumn = getConfig().openNewTabEditorGroup) {
 	if (type !== GitFileStatus.Untracked) {
 		let abbrevFromHash = abbrevCommit(fromHash), abbrevToHash = toHash !== UNCOMMITTED ? abbrevCommit(toHash) : 'Present', pathComponents = newFilePath.split('/');
 		let desc = fromHash === toHash
@@ -428,7 +428,7 @@ export function viewDiff(repo: string, fromHash: string, toHash: string, oldFile
 
 		return vscode.commands.executeCommand('vscode.diff', encodeDiffDocUri(repo, oldFilePath, fromHash === toHash ? fromHash + '^' : fromHash, type, DiffSide.Old), encodeDiffDocUri(repo, newFilePath, toHash, type, DiffSide.New), title, {
 			preview: true,
-			viewColumn: getConfig().openNewTabEditorGroup
+			viewColumn: viewColumn
 		}).then(
 			() => null,
 			() => 'Visual Studio Code was unable to load the diff editor for ' + newFilePath + '.'
@@ -447,6 +447,10 @@ export function viewDiff(repo: string, fromHash: string, toHash: string, oldFile
  * @returns A promise resolving to the ErrorInfo of the executed command.
  */
 export async function viewDiffWithWorkingFile(repo: string, hash: string, filePath: string, dataSource: DataSource) {
+	return viewDiffWithWorkingFileUsingCommit(repo, hash, filePath, dataSource, UNCOMMITTED);
+}
+
+async function viewDiffWithWorkingFileUsingCommit(repo: string, hash: string, filePath: string, dataSource: DataSource, workingFileCommit: string, viewColumn: vscode.ViewColumn = getConfig().openNewTabEditorGroup) {
 	let newFilePath = filePath;
 	let fileExists = await doesFileExist(path.join(repo, newFilePath));
 	if (!fileExists) {
@@ -463,7 +467,118 @@ export async function viewDiffWithWorkingFile(repo: string, hash: string, filePa
 			: GitFileStatus.Renamed
 		: GitFileStatus.Deleted;
 
-	return viewDiff(repo, hash, UNCOMMITTED, filePath, newFilePath, type);
+	const pathComponents = newFilePath.split('/');
+	const description = type === GitFileStatus.Deleted ? 'Deleted between ' + abbrevCommit(hash) + ' & Present' : abbrevCommit(hash) + ' ↔ Present';
+	const title = pathComponents[pathComponents.length - 1] + ' (' + description + ')';
+	return vscode.commands.executeCommand('vscode.diff', encodeDiffDocUri(repo, filePath, hash, type, DiffSide.Old), encodeDiffDocUri(repo, newFilePath, workingFileCommit, type, DiffSide.New), title, {
+		preview: true,
+		viewColumn: viewColumn
+	}).then(
+		() => null,
+		() => 'Visual Studio Code was unable to load the diff editor for ' + newFilePath + '.'
+	);
+}
+
+/**
+ * Open a Diff View comparing a file at a commit with the working tree.
+ * @param repo The repository containing the file.
+ * @param filePath The path of the file relative to the repository root.
+ * @param commitHash The commit to compare with the working tree.
+ * @param dataSource The DataSource used to check if the file has been renamed.
+ * @returns A promise resolving to the ErrorInfo of the executed command.
+ */
+export function viewFileDiffWithWorkingFile(repo: string, filePath: string, commitHash: string, dataSource: DataSource, viewColumn?: vscode.ViewColumn) {
+	return viewDiffWithWorkingFileUsingCommit(repo, commitHash, filePath, dataSource, WORKING_FILE, viewColumn);
+}
+
+/**
+ * Open a Diff View comparing a file at a commit with its previous file-history revision.
+ * @param repo The repository containing the file.
+ * @param filePath The path of the file relative to the repository root.
+ * @param commitHash The commit to compare with the previous file revision.
+ * @param dataSource The DataSource used to retrieve the file history and commit changes.
+ * @returns A promise resolving to the ErrorInfo of the executed command.
+ */
+export async function viewFileDiffWithPreviousCommit(repo: string, filePath: string, commitHash: string, dataSource: DataSource, viewColumn: vscode.ViewColumn = getConfig().openNewTabEditorGroup): Promise<ErrorInfo> {
+	const fileHistory = await dataSource.getFileHistoryCommits(repo, filePath);
+	if (fileHistory.error !== null) return fileHistory.error;
+
+	const historyIndex = fileHistory.commits.findIndex(commit => commit.hash === commitHash);
+	if (historyIndex === -1) return 'Unable to find commit ' + abbrevCommit(commitHash) + ' in the file history for ' + filePath + '.';
+
+	const commit = fileHistory.commits[historyIndex];
+	const previousHash = fileHistory.commits[historyIndex + 1] !== undefined
+		? fileHistory.commits[historyIndex + 1].hash
+		: commit.parents.length > 0 ? commit.parents[0] : commitHash;
+	let oldFilePath = filePath, newFilePath = filePath, type: GitFileStatus;
+
+	if (commit.parents.length === 0) {
+		type = GitFileStatus.Added;
+	} else {
+		const commitDetails = await dataSource.getCommitDetails(repo, commitHash, true);
+		if (commitDetails.error !== null) return commitDetails.error;
+		if (commitDetails.commitDetails === null) return 'Unable to retrieve commit details for ' + abbrevCommit(commitHash) + '.';
+
+		const fileChange = commitDetails.commitDetails.fileChanges.find(change => change.oldFilePath === filePath || change.newFilePath === filePath);
+		if (fileChange === undefined) return 'Unable to find ' + filePath + ' in commit ' + abbrevCommit(commitHash) + '.';
+
+		oldFilePath = fileChange.oldFilePath;
+		newFilePath = fileChange.newFilePath;
+		type = fileChange.type;
+	}
+
+	return viewDiff(repo, previousHash, commitHash, oldFilePath, newFilePath, type, viewColumn);
+}
+
+/**
+ * Open a Diff View comparing the file at two selected commits.
+ * @param repo The repository containing the file.
+ * @param filePath The path of the file relative to the repository root.
+ * @param firstCommitHash One of the selected commits.
+ * @param secondCommitHash The other selected commit.
+ * @param dataSource The DataSource used to retrieve the file history and commit changes.
+ * @param viewColumn The editor group in which the Diff View should be opened.
+ * @returns A promise resolving to the ErrorInfo of the executed command.
+ */
+export async function viewFileDiffBetweenCommits(repo: string, filePath: string, firstCommitHash: string, secondCommitHash: string, dataSource: DataSource, viewColumn: vscode.ViewColumn = getConfig().openNewTabEditorGroup): Promise<ErrorInfo> {
+	const fileHistory = await dataSource.getFileHistoryCommits(repo, filePath);
+	if (fileHistory.error !== null) return fileHistory.error;
+
+	const firstIndex = fileHistory.commits.findIndex(commit => commit.hash === firstCommitHash);
+	const secondIndex = fileHistory.commits.findIndex(commit => commit.hash === secondCommitHash);
+	if (firstIndex === -1 || secondIndex === -1) return 'Unable to find both selected commits in the file history for ' + filePath + '.';
+	if (firstIndex === secondIndex) return 'Select two different commits to compare.';
+
+	const olderCommit = fileHistory.commits[Math.max(firstIndex, secondIndex)];
+	const newerCommit = fileHistory.commits[Math.min(firstIndex, secondIndex)];
+	const getFileState = async (commit: GitCommit): Promise<{ exists: boolean, filePath: string } | { error: string }> => {
+		if (commit.parents.length === 0) return { exists: true, filePath: filePath };
+
+		const details = await dataSource.getCommitDetails(repo, commit.hash, true);
+		if (details.error !== null) return { error: details.error };
+		if (details.commitDetails === null) return { error: 'Unable to retrieve commit details for ' + abbrevCommit(commit.hash) + '.' };
+
+		const fileChange = details.commitDetails.fileChanges.find(change => change.oldFilePath === filePath || change.newFilePath === filePath);
+		if (fileChange === undefined) return { error: 'Unable to find ' + filePath + ' in commit ' + abbrevCommit(commit.hash) + '.' };
+		return {
+			exists: fileChange.type !== GitFileStatus.Deleted,
+			filePath: fileChange.type === GitFileStatus.Deleted ? fileChange.oldFilePath : fileChange.newFilePath
+		};
+	};
+
+	const states = await Promise.all([getFileState(olderCommit), getFileState(newerCommit)]);
+	if ('error' in states[0]) return states[0].error;
+	if ('error' in states[1]) return states[1].error;
+	if (!states[0].exists && !states[1].exists) return 'The file does not exist in either selected commit.';
+
+	const type = !states[0].exists
+		? GitFileStatus.Added
+		: !states[1].exists
+			? GitFileStatus.Deleted
+			: states[0].filePath !== states[1].filePath
+				? GitFileStatus.Renamed
+				: GitFileStatus.Modified;
+	return viewDiff(repo, olderCommit.hash, newerCommit.hash, states[0].filePath, states[1].filePath, type, viewColumn);
 }
 
 /**

@@ -4,11 +4,12 @@ import { AvatarManager } from './avatarManager';
 import { getConfig } from './config';
 import { DataSource, GitCommitComparisonData, GitCommitDetailsData, GitConfigKey } from './dataSource';
 import { ExtensionState } from './extensionState';
+import { FileHistoryView } from './fileHistoryView';
 import { Logger } from './logger';
 import { RepoFileWatcher } from './repoFileWatcher';
 import { RepoManager } from './repoManager';
 import { ErrorInfo, GitConfigLocation, GitGraphViewInitialState, GitPushBranchMode, GitRepoSet, LoadGitGraphViewTo, RequestMessage, ResponseMessage, TabIconColourTheme } from './types';
-import { UNABLE_TO_FIND_GIT_MSG, UNCOMMITTED, archive, copyFilePathToClipboard, copyToClipboard, createPullRequest, getNonce, openExtensionSettings, openExternalUrl, openFile, showErrorMessage, showInformationMessage, viewDiff, viewDiffWithWorkingFile, viewFileAtRevision, viewScm } from './utils';
+import { UNABLE_TO_FIND_GIT_MSG, UNCOMMITTED, archive, copyFilePathToClipboard, copyToClipboard, createPullRequest, getNonce, openExtensionSettings, openExternalUrl, openFile, showErrorMessage, showInformationMessage, viewDiff, viewDiffWithWorkingFile, viewFileAtRevision, viewFileDiffWithPreviousCommit, viewFileDiffWithWorkingFile, viewScm } from './utils';
 import { Disposable, toDisposable } from './utils/disposable';
 
 /**
@@ -475,6 +476,16 @@ export class GitGraphView extends Disposable {
 					error: await this.dataSource.fetchIntoLocalBranch(msg.repo, msg.remote, msg.remoteBranch, msg.localBranch, msg.force)
 				});
 				break;
+			case 'getFileHistoryCommits':
+				const fileHistory = await this.dataSource.getFileHistoryCommits(msg.repo, msg.filePath);
+				if (fileHistory.error !== null) {
+					showErrorMessage('Unable to Load File History: ' + fileHistory.error);
+				} else if (fileHistory.commits.length === 0) {
+					showInformationMessage('No file history was found for ' + msg.filePath + '.');
+				} else {
+					await FileHistoryView.open(msg.repo, msg.filePath, msg.commitHash, fileHistory.commits, this.dataSource);
+				}
+				break;
 			case 'loadCommits':
 				this.loadCommitsRefreshId = msg.refreshId;
 				this.sendMessage({
@@ -682,6 +693,18 @@ export class GitGraphView extends Disposable {
 				this.sendMessage({
 					command: 'viewDiffWithWorkingFile',
 					error: await viewDiffWithWorkingFile(msg.repo, msg.hash, msg.filePath, this.dataSource)
+				});
+				break;
+			case 'viewFileDiffWithWorkingFile':
+				this.sendMessage({
+					command: 'viewFileDiffWithWorkingFile',
+					error: await viewFileDiffWithWorkingFile(msg.repo, msg.filePath, msg.commitHash, this.dataSource)
+				});
+				break;
+			case 'viewFileDiffWithPreviousCommit':
+				this.sendMessage({
+					command: 'viewFileDiffWithPreviousCommit',
+					error: await viewFileDiffWithPreviousCommit(msg.repo, msg.filePath, msg.commitHash, this.dataSource)
 				});
 				break;
 			case 'viewFileAtRevision':

@@ -280,6 +280,27 @@ export class DataSource extends Disposable {
 	}
 
 	/**
+	 * Get the commits that changed a file in a repository.
+	 * @param repo The path of the repository.
+	 * @param filePath The path of the file relative to the repository root.
+	 * @returns The file history commits.
+	 */
+	public getFileHistoryCommits(repo: string, filePath: string): Promise<GitFileHistoryCommitsData> {
+		this.cancelActiveGetCommitsProcesses();
+		const args = ['-c', 'log.showSignature=false', 'log', '--format=' + this.gitFormatLog, '--date-order', '--', ':(literal)' + filePath];
+		return this.spawnGit(args, repo, (stdout) => this.parseGitLog(stdout).map((commit) => ({
+			...commit,
+			heads: [],
+			tags: [],
+			remotes: [],
+			stash: null
+		})), this.activeGetCommitsProcesses).then(
+			(commits) => ({ commits: commits, error: null }),
+			(errorMessage) => ({ commits: [], error: errorMessage })
+		);
+	}
+
+	/**
 	 * Get various Git config variables for a repository that are consumed by the Git Graph View.
 	 * @param repo The path of the repository.
 	 * @param remotes An array of known remotes.
@@ -1535,16 +1556,18 @@ export class DataSource extends Disposable {
 		}
 		args.push('--');
 
-		return this.spawnGit(args, repo, (stdout) => {
-			let lines = stdout.split(EOL_REGEX);
-			let commits: GitCommitRecord[] = [];
-			for (let i = 0; i < lines.length - 1; i++) {
-				let line = lines[i].split(GIT_LOG_SEPARATOR);
-				if (line.length !== 6) break;
-				commits.push({ hash: line[0], parents: line[1] !== '' ? line[1].split(' ') : [], author: line[2], email: line[3], date: parseInt(line[4]), message: line[5] });
-			}
-			return commits;
-		}, trackSet);
+		return this.spawnGit(args, repo, (stdout) => this.parseGitLog(stdout), trackSet);
+	}
+
+	private parseGitLog(stdout: string): GitCommitRecord[] {
+		let lines = stdout.split(EOL_REGEX);
+		let commits: GitCommitRecord[] = [];
+		for (let i = 0; i < lines.length - 1; i++) {
+			let line = lines[i].split(GIT_LOG_SEPARATOR);
+			if (line.length !== 6) break;
+			commits.push({ hash: line[0], parents: line[1] !== '' ? line[1].split(' ') : [], author: line[2], email: line[3], date: parseInt(line[4]), message: line[5] });
+		}
+		return commits;
 	}
 
 	/**
@@ -1992,6 +2015,11 @@ interface GitCommitData {
 	head: string | null;
 	tags: string[];
 	moreCommitsAvailable: boolean;
+	error: ErrorInfo;
+}
+
+interface GitFileHistoryCommitsData {
+	commits: GitCommit[];
 	error: ErrorInfo;
 }
 

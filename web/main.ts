@@ -3092,6 +3092,18 @@ class GitGraphView {
 				],
 				[
 					{
+						title: 'Show File History',
+						visible: true,
+						onClick: () => sendMessage({
+							command: 'getFileHistoryCommits',
+							repo: this.currentRepo,
+							filePath: file.newFilePath,
+							commitHash: expandedCommit.commitHash
+						})
+					}
+				],
+				[
+					{
 						title: 'Mark as Reviewed',
 						visible: visibility.markAsReviewed && codeReviewInProgressAndNotReviewed,
 						onClick: () => this.cdvUpdateFileState(file, fileElem, true, false)
@@ -3429,6 +3441,12 @@ window.addEventListener('load', () => {
 				break;
 			case 'viewDiffWithWorkingFile':
 				finishOrDisplayError(msg.error, 'Unable to View Diff with Working File');
+				break;
+			case 'viewFileDiffWithWorkingFile':
+				finishOrDisplayError(msg.error, 'Unable to Compare File with Working File');
+				break;
+			case 'viewFileDiffWithPreviousCommit':
+				finishOrDisplayError(msg.error, 'Unable to Compare File with Previous Commit');
 				break;
 			case 'viewFileAtRevision':
 				finishOrDisplayError(msg.error, 'Unable to View File at Revision');

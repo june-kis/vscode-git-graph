@@ -21,10 +21,11 @@ import * as cp from 'child_process';
 import * as path from 'path';
 import { ConfigurationChangeEvent } from 'vscode';
 import { DataSource } from '../src/dataSource';
+import { WORKING_FILE, decodeDiffDocUri } from '../src/diffDocProvider';
 import { ExtensionState } from '../src/extensionState';
 import { Logger } from '../src/logger';
 import { GitFileStatus, PullRequestProvider, RepoDropdownOrder } from '../src/types';
-import { GitExecutable, GitVersionRequirement, UNCOMMITTED, abbrevCommit, abbrevText, archive, constructIncompatibleGitVersionMessage, copyFilePathToClipboard, copyToClipboard, createPullRequest, doesFileExist, doesVersionMeetRequirement, evalPromises, findGit, getExtensionVersion, getGitExecutable, getGitExecutableFromPaths, getNonce, getPathFromStr, getPathFromUri, getRelativeTimeDiff, getRepoName, getSortedRepositoryPaths, isPathInWorkspace, openExtensionSettings, openExternalUrl, openFile, openGitTerminal, pathWithTrailingSlash, realpath, resolveSpawnOutput, resolveToSymbolicPath, showErrorMessage, showInformationMessage, viewDiff, viewDiffWithWorkingFile, viewFileAtRevision, viewScm } from '../src/utils';
+import { GitExecutable, GitVersionRequirement, UNCOMMITTED, abbrevCommit, abbrevText, archive, constructIncompatibleGitVersionMessage, copyFilePathToClipboard, copyToClipboard, createPullRequest, doesFileExist, doesVersionMeetRequirement, evalPromises, findGit, getExtensionVersion, getGitExecutable, getGitExecutableFromPaths, getNonce, getPathFromStr, getPathFromUri, getRelativeTimeDiff, getRepoName, getSortedRepositoryPaths, isPathInWorkspace, openExtensionSettings, openExternalUrl, openFile, openGitTerminal, pathWithTrailingSlash, realpath, resolveSpawnOutput, resolveToSymbolicPath, showErrorMessage, showInformationMessage, viewDiff, viewDiffWithWorkingFile, viewFileAtRevision, viewFileDiffBetweenCommits, viewFileDiffWithPreviousCommit, viewFileDiffWithWorkingFile, viewScm } from '../src/utils';
 import { EventEmitter } from '../src/utils/event';
 
 import { mockRepoState } from './helpers/utils';
@@ -1535,6 +1536,150 @@ describe('viewDiffWithWorkingFile', () => {
 		// Assert
 		expect(result).toBe('Visual Studio Code was unable to load the diff editor for subfolder/modified.txt.');
 		expect(mockedFileSystemModule.access).toHaveBeenNthCalledWith(1, path.join('/path/to/repo', 'subfolder/modified.txt'), fs.constants.R_OK, expect.anything());
+	});
+});
+
+describe('viewFileDiffWithWorkingFile', () => {
+	it('Should compare the commit version with the working file', async () => {
+		// Setup
+		mockedFileSystemModule.access.mockImplementationOnce((_1: fs.PathLike, _2: number | undefined, callback: (err: NodeJS.ErrnoException | null) => void) => callback(null));
+		vscode.commands.executeCommand.mockResolvedValueOnce(null);
+
+		// Run
+		const result = await viewFileDiffWithWorkingFile('/path/to/repo', 'subfolder/modified.txt', '1a2b3c4d5e6f1a2b3c4d5e6f1a2b3c4d5e6f1a2b', dataSource);
+
+		// Assert
+		const [command, leftUri, rightUri] = vscode.commands.executeCommand.mock.calls[0];
+		expect(command).toBe('vscode.diff');
+		expect(decodeDiffDocUri(leftUri).commit).toBe('1a2b3c4d5e6f1a2b3c4d5e6f1a2b3c4d5e6f1a2b');
+		expect(decodeDiffDocUri(rightUri).commit).toBe(WORKING_FILE);
+		expect(decodeDiffDocUri(rightUri).filePath).toBe('subfolder/modified.txt');
+		expect(result).toBe(null);
+	});
+});
+
+describe('viewFileDiffWithPreviousCommit', () => {
+	it('Should compare the selected commit with the previous commit in the file history', async () => {
+		// Setup
+		const commitHash = '1a2b3c4d5e6f1a2b3c4d5e6f1a2b3c4d5e6f1a2b';
+		const previousHash = '2b3c4d5e6f1a2b3c4d5e6f1a2b3c4d5e6f1a2b3c';
+		const filePath = 'subfolder/modified.txt';
+		jest.spyOn(dataSource, 'getFileHistoryCommits').mockResolvedValueOnce({
+			commits: [
+				{ hash: commitHash, parents: [previousHash], author: 'Test', email: 'test@example.com', date: 2, message: 'Current', heads: [], tags: [], remotes: [], stash: null },
+				{ hash: previousHash, parents: [], author: 'Test', email: 'test@example.com', date: 1, message: 'Previous', heads: [], tags: [], remotes: [], stash: null }
+			],
+			error: null
+		});
+		jest.spyOn(dataSource, 'getCommitDetails').mockResolvedValueOnce({
+			commitDetails: {
+				hash: commitHash,
+				parents: [previousHash],
+				author: 'Test',
+				authorEmail: 'test@example.com',
+				authorDate: 2,
+				committer: 'Test',
+				committerEmail: 'test@example.com',
+				committerDate: 2,
+				signature: null,
+				body: 'Current',
+				fileChanges: [{
+					oldFilePath: filePath,
+					newFilePath: filePath,
+					type: GitFileStatus.Modified,
+					additions: 1,
+					deletions: 1
+				}]
+			},
+			error: null
+		});
+		vscode.commands.executeCommand.mockResolvedValueOnce(null);
+
+		// Run
+		const result = await viewFileDiffWithPreviousCommit('/path/to/repo', filePath, commitHash, dataSource);
+
+		// Assert
+		const [command, leftUri, rightUri] = vscode.commands.executeCommand.mock.calls[0];
+		expect(command).toBe('vscode.diff');
+		expect(decodeDiffDocUri(leftUri).commit).toBe(previousHash);
+		expect(decodeDiffDocUri(rightUri).commit).toBe(commitHash);
+		expect(result).toBe(null);
+	});
+
+	it('Should compare an initial file commit against an empty file', async () => {
+		// Setup
+		const commitHash = '1a2b3c4d5e6f1a2b3c4d5e6f1a2b3c4d5e6f1a2b';
+		const filePath = 'subfolder/added.txt';
+		jest.spyOn(dataSource, 'getFileHistoryCommits').mockResolvedValueOnce({
+			commits: [
+				{ hash: commitHash, parents: [], author: 'Test', email: 'test@example.com', date: 1, message: 'Initial', heads: [], tags: [], remotes: [], stash: null }
+			],
+			error: null
+		});
+		vscode.commands.executeCommand.mockResolvedValueOnce(null);
+
+		// Run
+		const result = await viewFileDiffWithPreviousCommit('/path/to/repo', filePath, commitHash, dataSource);
+
+		// Assert
+		const [command, leftUri, rightUri] = vscode.commands.executeCommand.mock.calls[0];
+		expect(command).toBe('vscode.diff');
+		expect(decodeDiffDocUri(leftUri).exists).toBe(false);
+		expect(decodeDiffDocUri(rightUri).commit).toBe(commitHash);
+		expect(result).toBe(null);
+	});
+});
+
+describe('viewFileDiffBetweenCommits', () => {
+	it('Should compare two selected commits in chronological order', async () => {
+		// Setup
+		const olderHash = '2b3c4d5e6f1a2b3c4d5e6f1a2b3c4d5e6f1a2b3c';
+		const newerHash = '1a2b3c4d5e6f1a2b3c4d5e6f1a2b3c4d5e6f1a2b';
+		const olderParentHash = '3c4d5e6f1a2b3c4d5e6f1a2b3c4d5e6f1a2b3c4d';
+		const filePath = 'subfolder/modified.txt';
+		jest.spyOn(dataSource, 'getFileHistoryCommits').mockResolvedValueOnce({
+			commits: [
+				{ hash: newerHash, parents: [olderHash], author: 'Test', email: 'test@example.com', date: 2, message: 'Newer', heads: [], tags: [], remotes: [], stash: null },
+				{ hash: olderHash, parents: [olderParentHash], author: 'Test', email: 'test@example.com', date: 1, message: 'Older', heads: [], tags: [], remotes: [], stash: null }
+			],
+			error: null
+		});
+		const commitDetails = (hash: string, parent: string) => ({
+			commitDetails: {
+				hash: hash,
+				parents: [parent],
+				author: 'Test',
+				authorEmail: 'test@example.com',
+				authorDate: 1,
+				committer: 'Test',
+				committerEmail: 'test@example.com',
+				committerDate: 1,
+				signature: null,
+				body: '',
+				fileChanges: [{
+					oldFilePath: filePath,
+					newFilePath: filePath,
+					type: GitFileStatus.Modified,
+					additions: 1,
+					deletions: 1
+				}]
+			},
+			error: null
+		});
+		jest.spyOn(dataSource, 'getCommitDetails')
+			.mockResolvedValueOnce(commitDetails(olderHash, olderParentHash))
+			.mockResolvedValueOnce(commitDetails(newerHash, olderHash));
+		vscode.commands.executeCommand.mockResolvedValueOnce(null);
+
+		// Run
+		const result = await viewFileDiffBetweenCommits('/path/to/repo', filePath, newerHash, olderHash, dataSource);
+
+		// Assert
+		const [command, leftUri, rightUri] = vscode.commands.executeCommand.mock.calls[0];
+		expect(command).toBe('vscode.diff');
+		expect(decodeDiffDocUri(leftUri).commit).toBe(olderHash);
+		expect(decodeDiffDocUri(rightUri).commit).toBe(newerHash);
+		expect(result).toBe(null);
 	});
 });
 
