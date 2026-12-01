@@ -1,3 +1,4 @@
+import * as fs from 'fs';
 import * as date from './mocks/date';
 import * as vscode from './mocks/vscode';
 jest.mock('vscode', () => vscode, { virtual: true });
@@ -256,6 +257,7 @@ describe('CommandManager', () => {
 				remotes: [],
 				stash: null
 			};
+			const spyOnStat = jest.spyOn(fs.promises, 'stat').mockResolvedValue({ isDirectory: () => false } as fs.Stats);
 			jest.spyOn(dataSource, 'repoRoot').mockResolvedValueOnce(repo);
 			spyOnGetKnownRepo.mockResolvedValueOnce(repo);
 			jest.spyOn(dataSource, 'getFileHistoryCommits').mockResolvedValueOnce({ commits: [commit], error: null });
@@ -269,8 +271,71 @@ describe('CommandManager', () => {
 				expect(dataSource.repoRoot).toHaveBeenCalledWith(path.dirname(path.join(repo, filePath)));
 				expect(spyOnGetKnownRepo).toHaveBeenCalledWith(repo);
 				expect(dataSource.getFileHistoryCommits).toHaveBeenCalledWith(repo, filePath);
-				expect(spyOnFileHistoryViewOpen).toHaveBeenCalledWith(repo, filePath, null, [commit], dataSource);
+				expect(spyOnFileHistoryViewOpen).toHaveBeenCalledWith(repo, filePath, null, [commit], dataSource, false);
 			});
+			spyOnStat.mockRestore();
+		});
+
+		it('Should open folder history for a selected repository subfolder', async () => {
+			const repo = '/path/to/workspace-folder/repo';
+			const folderPath = 'src/utils';
+			const absolutePath = path.join(repo, folderPath);
+			const commit = {
+				hash: '1a2b3c4d5e6f1a2b3c4d5e6f1a2b3c4d5e6f1a2b',
+				parents: [],
+				author: 'Test Author',
+				email: 'test@example.com',
+				date: 1587559258,
+				message: 'Initial commit',
+				heads: [],
+				tags: [],
+				remotes: [],
+				stash: null
+			};
+			const spyOnStat = jest.spyOn(fs.promises, 'stat').mockResolvedValue({ isDirectory: () => true } as fs.Stats);
+			jest.spyOn(dataSource, 'repoRoot').mockResolvedValueOnce(repo);
+			spyOnGetKnownRepo.mockResolvedValueOnce(repo);
+			jest.spyOn(dataSource, 'getFileHistoryCommits').mockResolvedValueOnce({ commits: [commit], error: null });
+			const spyOnFileHistoryViewOpen = jest.spyOn(FileHistoryView, 'open').mockResolvedValueOnce(undefined);
+
+			vscode.commands.executeCommand('git-graph.showFileHistory', vscode.Uri.file(absolutePath));
+
+			await waitForExpect(() => {
+				expect(dataSource.repoRoot).toHaveBeenCalledWith(absolutePath);
+				expect(dataSource.getFileHistoryCommits).toHaveBeenCalledWith(repo, folderPath);
+				expect(spyOnFileHistoryViewOpen).toHaveBeenCalledWith(repo, folderPath, null, [commit], dataSource, true);
+			});
+			spyOnStat.mockRestore();
+		});
+
+		it('Should allow the repository root folder to be selected', async () => {
+			const repo = '/path/to/workspace-folder/repo';
+			const commit = {
+				hash: '1a2b3c4d5e6f1a2b3c4d5e6f1a2b3c4d5e6f1a2b',
+				parents: [],
+				author: 'Test Author',
+				email: 'test@example.com',
+				date: 1587559258,
+				message: 'Initial commit',
+				heads: [],
+				tags: [],
+				remotes: [],
+				stash: null
+			};
+			const spyOnStat = jest.spyOn(fs.promises, 'stat').mockResolvedValue({ isDirectory: () => true } as fs.Stats);
+			jest.spyOn(dataSource, 'repoRoot').mockResolvedValueOnce(repo);
+			spyOnGetKnownRepo.mockResolvedValueOnce(repo);
+			jest.spyOn(dataSource, 'getFileHistoryCommits').mockResolvedValueOnce({ commits: [commit], error: null });
+			const spyOnFileHistoryViewOpen = jest.spyOn(FileHistoryView, 'open').mockResolvedValueOnce(undefined);
+
+			vscode.commands.executeCommand('git-graph.showFileHistory', vscode.Uri.file(repo));
+
+			await waitForExpect(() => {
+				expect(dataSource.repoRoot).toHaveBeenCalledWith(repo);
+				expect(dataSource.getFileHistoryCommits).toHaveBeenCalledWith(repo, '');
+				expect(spyOnFileHistoryViewOpen).toHaveBeenCalledWith(repo, '', null, [commit], dataSource, true);
+			});
+			spyOnStat.mockRestore();
 		});
 	});
 

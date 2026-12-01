@@ -287,7 +287,8 @@ export class DataSource extends Disposable {
 	 */
 	public getFileHistoryCommits(repo: string, filePath: string): Promise<GitFileHistoryCommitsData> {
 		this.cancelActiveGetCommitsProcesses();
-		const args = ['-c', 'log.showSignature=false', 'log', '--format=' + this.gitFormatLog, '--date-order', '--', ':(literal)' + filePath];
+		const args = ['-c', 'log.showSignature=false', 'log', '--format=' + this.gitFormatLog, '--date-order'];
+		if (filePath !== '') args.push('--', ':(literal)' + filePath);
 		return this.spawnGit(args, repo, (stdout) => this.parseGitLog(stdout).map((commit) => ({
 			...commit,
 			heads: [],

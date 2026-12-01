@@ -2421,6 +2421,21 @@ describe('DataSource', () => {
 			], expect.objectContaining({ cwd: '/path/to/repo' }));
 		});
 
+		it('Should query the full repository history when the file path is empty', async () => {
+			mockGitSuccessOnce('');
+
+			const result = await dataSource.getFileHistoryCommits('/path/to/repo', '');
+
+			expect(result).toStrictEqual({ commits: [], error: null });
+			expect(spyOnSpawn).toHaveBeenCalledWith('/path/to/git', [
+				'-c',
+				'log.showSignature=false',
+				'log',
+				'--format=' + dataSource['gitFormatLog'],
+				'--date-order'
+			], expect.objectContaining({ cwd: '/path/to/repo' }));
+		});
+
 		it('Should cancel previously running commit log processes', async () => {
 			// Setup
 			const process = new cp.ChildProcess();

@@ -1,3 +1,4 @@
+import * as fs from 'fs';
 import * as os from 'os';
 import * as path from 'path';
 import * as vscode from 'vscode';
@@ -137,7 +138,15 @@ export class CommandManager extends Disposable {
 		}
 
 		const absolutePath = getPathFromUri(uri);
-		const detectedRepo = await this.dataSource.repoRoot(path.dirname(absolutePath));
+		let isDirectory: boolean;
+		try {
+			isDirectory = (await fs.promises.stat(absolutePath)).isDirectory();
+		} catch (error) {
+			showErrorMessage('Unable to Show File History: unable to access ' + absolutePath + ': ' + (error instanceof Error ? error.message : String(error)));
+			return;
+		}
+
+		const detectedRepo = await this.dataSource.repoRoot(isDirectory ? absolutePath : path.dirname(absolutePath));
 		if (detectedRepo === null) {
 			showErrorMessage('Unable to Show File History: ' + absolutePath + ' is not in a Git repository.');
 			return;
@@ -145,7 +154,7 @@ export class CommandManager extends Disposable {
 		const repo = await this.repoManager.getKnownRepo(detectedRepo) || detectedRepo;
 
 		const filePath = getPathFromStr(path.relative(repo, absolutePath));
-		if (filePath === '' || filePath === '..' || filePath.startsWith('../')) {
+		if ((filePath === '' && !isDirectory) || filePath === '..' || filePath.startsWith('../')) {
 			showErrorMessage('Unable to Show File History: ' + absolutePath + ' is outside the repository ' + repo + '.');
 			return;
 		}
@@ -154,9 +163,9 @@ export class CommandManager extends Disposable {
 		if (fileHistory.error !== null) {
 			showErrorMessage('Unable to Load File History: ' + fileHistory.error);
 		} else if (fileHistory.commits.length === 0) {
-			showInformationMessage('No file history was found for ' + filePath + '.');
+			showInformationMessage('No file history was found for ' + (filePath || repo) + '.');
 		} else {
-			await FileHistoryView.open(repo, filePath, null, fileHistory.commits, this.dataSource);
+			await FileHistoryView.open(repo, filePath, null, fileHistory.commits, this.dataSource, isDirectory);
 		}
 	}
 

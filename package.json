@@ -1537,6 +1537,13 @@
 					"when": "editorTextFocus && resourceScheme == file && !isInDiffEditor"
 				}
 			],
+			"explorer/context": [
+				{
+					"command": "git-graph.showFileHistory",
+					"group": "navigation@5",
+					"when": "resourceScheme == file"
+				}
+			],
 			"editor/title": [
 				{
 					"command": "git-graph.openFile",
