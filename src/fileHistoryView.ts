@@ -148,11 +148,11 @@ export class FileHistoryView extends Disposable {
 			'#diffMetadata{display:flex;align-items:center;gap:9px;padding:5px 12px;border-bottom:1px solid var(--vscode-panel-border);flex:none;min-width:0;font-size:.9em}' +
 			'#diffCommit{font-weight:600;white-space:nowrap}#diffAuthor{color:var(--vscode-descriptionForeground);white-space:nowrap}#diffMessage{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
 			'#diffError{padding:8px 12px;color:var(--vscode-errorForeground);flex:none}#diffBody{overflow:auto;min-height:0;flex:1;font-family:var(--vscode-editor-font-family,monospace);font-size:var(--vscode-editor-font-size,13px)}' +
-			'.diffTable{width:100%;border-collapse:collapse;table-layout:fixed}.diffTable td{height:1.5em;padding:0 8px;vertical-align:top;white-space:pre;overflow:hidden}' +
+			'.diffTable{width:max-content;min-width:100%;border-collapse:collapse;table-layout:auto}.diffTable td{height:1.5em;line-height:1.5em;padding:0 8px;vertical-align:top;white-space:pre;overflow:hidden}' +
 			'.diffTable .lineNumber{width:48px;text-align:right;color:var(--vscode-editorLineNumber-foreground);user-select:none;border-right:1px solid var(--vscode-panel-border)}' +
-			'.diffTable .code{width:calc(50% - 48px)}.diffTable .oldPane{border-right:1px solid var(--vscode-panel-border)}' +
+			'.diffTable td.code{white-space:pre}.diffSplitContainer{display:flex;width:100%;min-height:100%;align-items:stretch}.diffPane{flex:1 1 50%;min-width:0;overflow-x:auto;overflow-y:hidden}.diffPane.oldPane{border-right:1px solid var(--vscode-panel-border)}' +
 			'.diffTable .removed{background:var(--vscode-diffEditor-removedTextBackground)}.diffTable .inserted{background:var(--vscode-diffEditor-insertedTextBackground)}.diffTable .cell-empty{background:var(--vscode-editor-background)}' +
-			'#diffBody.unified .diffTable .code{width:auto}#diffBody.unified .diffTable .lineNumber{width:55px}.diffTable .code{overflow:visible}' +
+			'#diffBody.unified .diffTable .lineNumber{width:55px}' +
 			'.folderCommitMessage{white-space:pre-wrap;padding:10px 12px;border-bottom:1px solid var(--vscode-panel-border);font-family:var(--vscode-font-family)}' +
 			'.folderChangesTable{width:100%;border-collapse:collapse;table-layout:fixed}.folderChangesTable col.statusColumn{width:48px}.folderChangesTable col.linesColumn{width:92px}.folderChangesTable col.historyColumn{width:36px}' +
 			'.folderChangesTable th,.folderChangesTable td{padding:7px 8px;text-align:left;border-bottom:1px solid var(--vscode-panel-border)}' +
@@ -215,14 +215,19 @@ export class FileHistoryView extends Disposable {
 			'document.getElementById("diffCommit").textContent=shortHash(data.commit.hash);document.getElementById("diffAuthor").textContent=data.commit.author+" · "+new Date(data.commit.date*1000).toLocaleString();' +
 			'document.getElementById("diffMessage").textContent=data.commit.message;document.getElementById("diffSubtitle").textContent=data.description;' +
 			'if(data.identical){viewer.textContent=data.whitespaceMode==="none"?"No differences found.":"No differences found (whitespace ignored: "+data.whitespaceMode+").";document.getElementById("diffError").classList.add("hidden");return;}' +
-			'const table=document.createElement("table");table.className="diffTable";const body=document.createElement("tbody");table.appendChild(body);' +
-			'const addRow=(oldText,newText,oldType,newType,oldLine,newLine)=>{const row=document.createElement("tr");addCell(row,oldLine===null?"":String(oldLine),"lineNumber");addCell(row,oldText,"code oldPane "+oldType);addCell(row,newLine===null?"":String(newLine),"lineNumber");addCell(row,newText,"code "+newType);body.appendChild(row);};' +
-			'if(inline){data.lines.forEach(line=>{const row=document.createElement("tr");addCell(row,line.oldLine===null?"":String(line.oldLine),"lineNumber");addCell(row,line.newLine===null?"":String(line.newLine),"lineNumber");' +
-			'addCell(row,(line.type==="add"?"+ ":line.type==="del"?"- ":"  ")+line.content,"code "+(line.type==="add"?"inserted":line.type==="del"?"removed":""));body.appendChild(row);});viewer.appendChild(table);document.getElementById("diffError").classList.add("hidden");return;}' +
-			'for(let index=0;index<data.lines.length;){const line=data.lines[index];if(line.type==="context"){addRow(line.content,line.content,"","",line.oldLine,line.newLine);index++;continue;}' +
+			'const createTable=()=>{const table=document.createElement("table");table.className="diffTable";const body=document.createElement("tbody");table.appendChild(body);return {table:table,body:body};};' +
+			'if(inline){const result=createTable();data.lines.forEach(line=>{const row=document.createElement("tr");addCell(row,line.oldLine===null?"":String(line.oldLine),"lineNumber");addCell(row,line.newLine===null?"":String(line.newLine),"lineNumber");' +
+			'addCell(row,(line.type==="add"?"+ ":line.type==="del"?"- ":"  ")+line.content,"code "+(line.type==="add"?"inserted":line.type==="del"?"removed":""));result.body.appendChild(row);});' +
+			'viewer.appendChild(result.table);document.getElementById("diffError").classList.add("hidden");return;}' +
+			'const split=document.createElement("div");split.className="diffSplitContainer";const oldPane=document.createElement("div");oldPane.className="diffPane oldPane";const newPane=document.createElement("div");newPane.className="diffPane newPane";' +
+			'const oldTable=createTable(),newTable=createTable();oldPane.appendChild(oldTable.table);newPane.appendChild(newTable.table);split.appendChild(oldPane);split.appendChild(newPane);' +
+			'const addPaneRow=(body,lineNumber,text,type)=>{const row=document.createElement("tr");addCell(row,lineNumber===null?"":String(lineNumber),"lineNumber");addCell(row,text,"code "+type);body.appendChild(row);};' +
+			'const addSplitRow=(oldText,newText,oldType,newType,oldLine,newLine)=>{addPaneRow(oldTable.body,oldLine,oldText,oldType);addPaneRow(newTable.body,newLine,newText,newType);};' +
+			'for(let index=0;index<data.lines.length;){const line=data.lines[index];if(line.type==="context"){addSplitRow(line.content,line.content,"","",line.oldLine,line.newLine);index++;continue;}' +
 			'let end=index;const removed=[],inserted=[];while(end<data.lines.length&&data.lines[end].type!=="context"){if(data.lines[end].type==="del")removed.push(data.lines[end]);else inserted.push(data.lines[end]);end++;}' +
-			'for(let offset=0;offset<Math.max(removed.length,inserted.length);offset++){const oldLine=removed[offset],newLine=inserted[offset];addRow(oldLine?oldLine.content:"",newLine?newLine.content:"",oldLine?"removed":"cell-empty",newLine?"inserted":"cell-empty",oldLine?oldLine.oldLine:null,newLine?newLine.newLine:null);}index=end;}' +
-			'viewer.appendChild(table);document.getElementById("diffError").classList.add("hidden");}' +
+			'for(let offset=0;offset<Math.max(removed.length,inserted.length);offset++){const oldLine=removed[offset],newLine=inserted[offset];addSplitRow(oldLine?oldLine.content:"",newLine?newLine.content:"",oldLine?"removed":"cell-empty",newLine?"inserted":"cell-empty",oldLine?oldLine.oldLine:null,newLine?newLine.newLine:null);}index=end;}' +
+			'viewer.appendChild(split);let syncingScroll=false;const syncScroll=(source,target)=>{if(syncingScroll||target.scrollLeft===source.scrollLeft)return;syncingScroll=true;target.scrollLeft=source.scrollLeft;requestAnimationFrame(()=>{syncingScroll=false;});};' +
+			'oldPane.addEventListener("scroll",()=>syncScroll(oldPane,newPane));newPane.addEventListener("scroll",()=>syncScroll(newPane,oldPane));document.getElementById("diffError").classList.add("hidden");}' +
 			'function renderFolderChanges(data){const viewer=document.getElementById("diffBody");viewer.replaceChildren();document.getElementById("diffCommit").textContent=shortHash(data.commit.hash);' +
 			'document.getElementById("diffAuthor").textContent=data.commit.author+" · "+new Date(data.commit.date*1000).toLocaleString();document.getElementById("diffMessage").textContent="";document.getElementById("diffSubtitle").textContent=data.description;' +
 			'if(data.fullMessage){const message=document.createElement("div");message.className="folderCommitMessage";message.textContent=data.fullMessage;viewer.appendChild(message);}' +

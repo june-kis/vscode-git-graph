@@ -81,6 +81,17 @@ describe('FileHistoryView', () => {
 		expect(panel.webview.html).toContain('width:18px;height:18px;cursor:pointer;vertical-align:middle;accent-color:var(--vscode-focusBorder)');
 		expect(panel.webview.html).toContain('id="singleModeGroup"');
 		expect(panel.webview.html).toContain('id="diffBody"');
+		expect(panel.webview.html).toContain('.diffTable{width:max-content;min-width:100%;border-collapse:collapse;table-layout:auto}');
+		expect(panel.webview.html).toContain('.diffTable td{height:1.5em;line-height:1.5em;');
+		expect(panel.webview.html).toContain('.diffSplitContainer{display:flex;width:100%;min-height:100%;align-items:stretch}');
+		expect(panel.webview.html).toContain('.diffPane{flex:1 1 50%;min-width:0;overflow-x:auto;overflow-y:hidden}');
+		expect(panel.webview.html).toContain('.diffPane.oldPane{border-right:1px solid var(--vscode-panel-border)}');
+		expect(panel.webview.html).toContain('oldPane.className="diffPane oldPane"');
+		expect(panel.webview.html).toContain('newPane.className="diffPane newPane"');
+		expect(panel.webview.html).toContain('oldPane.addEventListener("scroll"');
+		expect(panel.webview.html).toContain('newPane.addEventListener("scroll"');
+		expect(panel.webview.html).toContain('let syncingScroll=false');
+		expect(panel.webview.html).not.toContain('.diffTable .code{overflow:visible}');
 		expect(panel.webview.html).toContain('id="whitespaceModeSelect"');
 		expect(panel.webview.html).toContain('Whitespace: Ignore Trim');
 		expect(panel.webview.html).toContain('whitespaceMode:whitespaceMode');
