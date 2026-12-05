@@ -80,7 +80,11 @@ describe('FileHistoryView', () => {
 		expect(panel.webview.html).toContain('.colCheck{width:40px;text-align:center}');
 		expect(panel.webview.html).toContain('width:18px;height:18px;cursor:pointer;vertical-align:middle;accent-color:var(--vscode-focusBorder)');
 		expect(panel.webview.html).toContain('id="singleModeGroup"');
-		expect(panel.webview.html).toContain('id="diffBody"');
+		expect(panel.webview.html).toContain('<div id="diffBodyWrap"><div id="diffBody"></div><div id="diffOverviewRuler" class="hidden" aria-label="Diff overview ruler"></div></div>');
+		expect(panel.webview.html).toContain('<div id="diffNavGroup" class="toolbarGroup">');
+		expect(panel.webview.html).toContain('<button id="prevDiffButton" title="Previous change (Alt+Up / Shift+F7)" aria-label="Previous change" disabled>');
+		expect(panel.webview.html).toContain('<span id="diffNavCounter">0 / 0</span>');
+		expect(panel.webview.html).toContain('<button id="nextDiffButton" title="Next change (Alt+Down / F7)" aria-label="Next change" disabled>');
 		expect(panel.webview.html).toContain('.diffTable{width:max-content;min-width:100%;border-collapse:collapse;table-layout:auto}');
 		expect(panel.webview.html).toContain('.diffTable td{height:1.5em;line-height:1.5em;');
 		expect(panel.webview.html).toContain('.diffSplitContainer{display:flex;width:100%;min-height:100%;align-items:stretch}');
@@ -151,6 +155,92 @@ describe('FileHistoryView', () => {
 		const allWhitespace = computeLineDiff('a=1\n', '  a  =  1  \n', 'all');
 		expect(allWhitespace.identical).toBe(true);
 		expect(allWhitespace.lines[0]).toEqual(expect.objectContaining({ type: 'context', content: '  a  =  1  ' }));
+	});
+
+	it('computes individual changes across large files with correct line numbers', () => {
+		const oldLines = Array.from({ length: 1800 }, (_, i) => 'line ' + (i + 1));
+		const newLines = oldLines.slice();
+		newLines[2] = 'changed top';
+		newLines[800] = 'changed middle';
+		newLines[1797] = 'changed bottom';
+		newLines.splice(1200, 1);
+		newLines.splice(400, 0, 'inserted line');
+
+		const diff = computeLineDiff(oldLines.join('\n'), newLines.join('\n'));
+		expect(diff).toEqual(expect.objectContaining({ additions: 4, deletions: 4, identical: false }));
+		expect(diff.lines.filter(line => line.type !== 'context')).toEqual(expect.arrayContaining([
+			{ type: 'del', oldLine: 3, newLine: null, content: 'line 3' },
+			{ type: 'add', oldLine: null, newLine: 3, content: 'changed top' },
+			{ type: 'add', oldLine: null, newLine: 401, content: 'inserted line' },
+			{ type: 'del', oldLine: 801, newLine: null, content: 'line 801' },
+			{ type: 'add', oldLine: null, newLine: 802, content: 'changed middle' },
+			{ type: 'del', oldLine: 1201, newLine: null, content: 'line 1201' },
+			{ type: 'del', oldLine: 1798, newLine: null, content: 'line 1798' },
+			{ type: 'add', oldLine: null, newLine: 1798, content: 'changed bottom' }
+		]));
+		const oldSide = diff.lines.filter(line => line.type !== 'add');
+		const newSide = diff.lines.filter(line => line.type !== 'del');
+		expect(oldSide.map(line => line.oldLine)).toEqual(oldLines.map((_, i) => i + 1));
+		expect(newSide.map(line => line.newLine)).toEqual(newLines.map((_, i) => i + 1));
+		expect(oldSide.map(line => line.content)).toEqual(oldLines);
+		expect(newSide.map(line => line.content)).toEqual(newLines);
+	});
+
+	it('keeps new source text and line numbers for large trimmed matches', () => {
+		const oldLines = Array.from({ length: 1500 }, (_, i) => '  line ' + (i + 1));
+		const newLines = oldLines.map(line => '\t' + line.trim() + '  ');
+		newLines[100] = 'changed top';
+		newLines[1400] = 'changed bottom';
+		newLines.splice(750, 0, 'inserted');
+		const diff = computeLineDiff(oldLines.join('\n'), newLines.join('\n'), 'trim');
+
+		expect(diff).toEqual(expect.objectContaining({ additions: 3, deletions: 2, identical: false, whitespaceMode: 'trim' }));
+		expect(diff.lines.filter(line => line.type === 'context')).toHaveLength(1498);
+		expect(diff.lines).toEqual(expect.arrayContaining([
+			{ type: 'context', oldLine: 1, newLine: 1, content: newLines[0] },
+			{ type: 'context', oldLine: 751, newLine: 752, content: newLines[751] },
+			{ type: 'context', oldLine: 1500, newLine: 1501, content: newLines[1500] }
+		]));
+		const identical = computeLineDiff(oldLines.join('\n'), oldLines.map(line => '\t' + line.trim()).join('\n'), 'trim');
+		expect(identical.identical).toBe(true);
+		expect(identical.lines).toHaveLength(1500);
+	});
+
+	it('finds shortest diffs and preserves both line sequences with repeated lines', () => {
+		const sequences = ['a', 'b'];
+		for (let length = 2; length <= 4; length++) {
+			for (let bits = 0; bits < 2 ** length; bits++) {
+				sequences.push(Array.from({ length: length }, (_, i) => (bits & (1 << i)) === 0 ? 'a' : 'b').join('\n'));
+			}
+		}
+		const cases = sequences.flatMap(oldContent => sequences.map(newContent => [oldContent, newContent]));
+		cases.push(['a\nb\nc', 'x\ny\nz'], ['a\nb\nc', 'x\na\nb\nc\ny'], ['x\na\nb\nc\ny', 'a\nb\nc']);
+		for (const [oldContent, newContent] of cases) {
+			const oldLines = oldContent.split('\n'), newLines = newContent.split('\n');
+			const lcs = Array.from({ length: oldLines.length + 1 }, () => new Array<number>(newLines.length + 1).fill(0));
+			for (let i = oldLines.length - 1; i >= 0; i--) {
+				for (let j = newLines.length - 1; j >= 0; j--) {
+					lcs[i][j] = oldLines[i] === newLines[j] ? 1 + lcs[i + 1][j + 1] : Math.max(lcs[i + 1][j], lcs[i][j + 1]);
+				}
+			}
+			const diff = computeLineDiff(oldContent, newContent);
+			expect(diff.additions + diff.deletions).toBe(oldLines.length + newLines.length - 2 * lcs[0][0]);
+			expect(diff.lines.filter(line => line.type !== 'add').map(line => line.content)).toEqual(oldLines);
+			expect(diff.lines.filter(line => line.type !== 'del').map(line => line.content)).toEqual(newLines);
+			expect(diff.lines.filter(line => line.type !== 'add').map(line => line.oldLine)).toEqual(oldLines.map((_, i) => i + 1));
+			expect(diff.lines.filter(line => line.type !== 'del').map(line => line.newLine)).toEqual(newLines.map((_, i) => i + 1));
+		}
+	});
+
+	it('preserves common boundaries when the edit distance exceeds the safety limit', () => {
+		const oldLines = ['start', ...Array.from({ length: 5001 }, (_, i) => 'old ' + i), 'end'];
+		const newLines = ['start', ...Array.from({ length: 5001 }, (_, i) => 'new ' + i), 'end'];
+		const diff = computeLineDiff(oldLines.join('\n'), newLines.join('\n'));
+
+		expect(diff.additions).toBe(5001);
+		expect(diff.deletions).toBe(5001);
+		expect(diff.lines[0]).toEqual({ type: 'context', oldLine: 1, newLine: 1, content: 'start' });
+		expect(diff.lines[diff.lines.length - 1]).toEqual({ type: 'context', oldLine: 5003, newLine: 5003, content: 'end' });
 	});
 
 	it('calculates working, previous, and chronologically ordered compare diffs in the extension host', async () => {
@@ -290,6 +380,8 @@ describe('FileHistoryView', () => {
 			{ enableScripts: true, retainContextWhenHidden: true }
 		);
 		const panel = vscode.window.createWebviewPanel.mock.results[0].value;
+		expect(panel.webview.html).toContain('<div id="diffNavGroup" class="toolbarGroup hidden">');
+		expect(panel.webview.html).toContain('<div id="diffOverviewRuler" class="hidden" aria-label="Diff overview ruler"></div>');
 		const receiveMessage = panel.webview.onDidReceiveMessage.mock.calls[0][0];
 		receiveMessage({ command: 'requestDiff', mode: 'previous', commitHash: newerHash, requestId: 31 });
 

@@ -141,15 +141,25 @@ export class FileHistoryView extends Disposable {
 			'.diffToolbar{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:7px 12px;border-bottom:1px solid var(--vscode-panel-border);flex:none}' +
 			'.toolbarLeft,.toolbarRight,.toolbarGroup,.diffActions{display:flex;align-items:center;gap:5px;min-width:0}.toolbarGroup{padding:2px;border:1px solid var(--vscode-panel-border);border-radius:4px}' +
 			'.diffToolbar button{padding:5px 8px;white-space:nowrap}.diffToolbar button.active{background:var(--vscode-button-background);color:var(--vscode-button-foreground)}' +
+			'.diffToolbar button:disabled{opacity:.45;cursor:default}#diffNavCounter{padding:0 6px;font-size:.85em;color:var(--vscode-descriptionForeground);font-variant-numeric:tabular-nums;white-space:nowrap}' +
 			'#whitespaceModeSelect{font:inherit;color:var(--vscode-dropdown-foreground);background:var(--vscode-dropdown-background);border:1px solid var(--vscode-dropdown-border);border-radius:2px;padding:5px 7px;max-width:245px}' +
 			'#whitespaceModeSelect.active{border-color:var(--vscode-focusBorder)}' +
 			'#diffStats{white-space:nowrap;font-variant-numeric:tabular-nums}.addCount{color:var(--vscode-gitDecoration-addedResourceForeground,var(--vscode-foreground))}.deleteCount{color:var(--vscode-gitDecoration-deletedResourceForeground,var(--vscode-errorForeground))}' +
 			'#diffSubtitle{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--vscode-descriptionForeground);font-size:.9em}#openDiff{padding:5px 8px}' +
 			'#diffMetadata{display:flex;align-items:center;gap:9px;padding:5px 12px;border-bottom:1px solid var(--vscode-panel-border);flex:none;min-width:0;font-size:.9em}' +
 			'#diffCommit{font-weight:600;white-space:nowrap}#diffAuthor{color:var(--vscode-descriptionForeground);white-space:nowrap}#diffMessage{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}' +
-			'#diffError{padding:8px 12px;color:var(--vscode-errorForeground);flex:none}#diffBody{overflow:auto;min-height:0;flex:1;font-family:var(--vscode-editor-font-family,monospace);font-size:var(--vscode-editor-font-size,13px)}' +
+			'#diffError{padding:8px 12px;color:var(--vscode-errorForeground);flex:none}#diffBodyWrap{display:flex;flex:1;min-height:0;overflow:hidden;position:relative}' +
+			'#diffBody{overflow:auto;min-height:0;min-width:0;flex:1;font-family:var(--vscode-editor-font-family,monospace);font-size:var(--vscode-editor-font-size,13px)}' +
+			'#diffOverviewRuler{flex:none;width:14px;position:relative;border-left:1px solid var(--vscode-panel-border);background:var(--vscode-editor-background);cursor:pointer;user-select:none}' +
+			'.diffRulerMarker{position:absolute;left:2px;right:2px;min-height:3px;border-radius:1px;pointer-events:none}' +
+			'.diffRulerMarker.add{background:var(--vscode-editorOverviewRuler-addedForeground,var(--vscode-gitDecoration-addedResourceForeground,#4ade80))}' +
+			'.diffRulerMarker.del{background:var(--vscode-editorOverviewRuler-deletedForeground,var(--vscode-gitDecoration-deletedResourceForeground,#f87171))}' +
+			'.diffRulerMarker.mod{background:linear-gradient(to right,var(--vscode-editorOverviewRuler-deletedForeground,#f87171) 50%,var(--vscode-editorOverviewRuler-addedForeground,#4ade80) 50%)}' +
+			'.diffRulerMarker.active{left:0;right:0;outline:1px solid var(--vscode-focusBorder);z-index:2}' +
+			'.diffRulerViewport{position:absolute;left:0;right:0;background:var(--vscode-scrollbarSlider-background,rgba(121,121,121,.28));border:1px solid var(--vscode-scrollbarSlider-hoverBackground,rgba(121,121,121,.45));pointer-events:none;z-index:1}' +
 			'.diffTable{width:max-content;min-width:100%;border-collapse:collapse;table-layout:auto}.diffTable td{height:1.5em;line-height:1.5em;padding:0 8px;vertical-align:top;white-space:pre;overflow:hidden}' +
 			'.diffTable .lineNumber{width:48px;text-align:right;color:var(--vscode-editorLineNumber-foreground);user-select:none;border-right:1px solid var(--vscode-panel-border)}' +
+			'.diffTable tr.activeHunk td.lineNumber{box-shadow:inset 3px 0 0 var(--vscode-focusBorder)}' +
 			'.diffTable td.code{white-space:pre}.diffSplitContainer{display:flex;width:100%;min-height:100%;align-items:stretch}.diffPane{flex:1 1 50%;min-width:0;overflow-x:auto;overflow-y:hidden}.diffPane.oldPane{border-right:1px solid var(--vscode-panel-border)}' +
 			'.diffTable .removed{background:var(--vscode-diffEditor-removedTextBackground)}.diffTable .inserted{background:var(--vscode-diffEditor-insertedTextBackground)}.diffTable .cell-empty{background:var(--vscode-editor-background)}' +
 			'#diffBody.unified .diffTable .lineNumber{width:55px}' +
@@ -171,12 +181,14 @@ export class FileHistoryView extends Disposable {
 			'<section id="bottomPane"><div class="diffToolbar"><div class="toolbarLeft"><div id="singleModeGroup" class="toolbarGroup">' +
 			'<button id="workingButton" class="active">vs Working</button><button id="previousButton">vs Previous</button></div>' +
 			'<span id="diffStats"><span class="addCount">+0</span> <span class="deleteCount">-0</span></span><span id="diffSubtitle">Loading diff…</span></div>' +
-			'<div class="toolbarRight"><div class="diffActions"><select id="whitespaceModeSelect" title="Whitespace diff option">' +
+			'<div class="toolbarRight"><div class="diffActions"><div id="diffNavGroup" class="toolbarGroup' + (isDirectory ? ' hidden' : '') + '">' +
+			'<button id="prevDiffButton" title="Previous change (Alt+Up / Shift+F7)" aria-label="Previous change" disabled>↑ Prev</button><span id="diffNavCounter">0 / 0</span>' +
+			'<button id="nextDiffButton" title="Next change (Alt+Down / F7)" aria-label="Next change" disabled>↓ Next</button></div><select id="whitespaceModeSelect" title="Whitespace diff option">' +
 			'<option value="none">Whitespace: Exact</option><option value="trim">Whitespace: Ignore Trim</option><option value="spaceChange">Whitespace: Ignore Space Change</option><option value="all">Whitespace: Ignore All</option></select>' +
 			'<div id="layoutGroup" class="toolbarGroup"><button id="sideBySideButton" class="active">Side-by-Side</button><button id="inlineButton">Unified</button></div></div>' +
 			'<button id="openDiff" title="Open in VS Code Diff" aria-label="Open in VS Code Diff">Open in VS Code Diff</button></div></div>' +
 			'<div id="diffMetadata"><span id="diffCommit"></span><span id="diffAuthor"></span><span id="diffMessage"></span></div>' +
-			'<div id="diffError" class="hidden"></div><div id="diffBody"></div></section></main><script nonce="' + nonce + '">' +
+			'<div id="diffError" class="hidden"></div><div id="diffBodyWrap"><div id="diffBody"></div><div id="diffOverviewRuler" class="hidden" aria-label="Diff overview ruler"></div></div></section></main><script nonce="' + nonce + '">' +
 			'const vscode=acquireVsCodeApi();const commits=' + JSON.stringify(this.commits.map(commit => ({ hash: commit.hash, parents: commit.parents }))) + ';' +
 			'const selectedCommit=' + JSON.stringify(selectedCommitHash) + ';const isDirectory=' + JSON.stringify(isDirectory) + ';const initialWhitespaceMode=' + JSON.stringify(defaultWhitespaceMode) + ';let whitespaceMode=initialWhitespaceMode;' +
 			'let mode="working";let singleMode="working";let baseHash="";let targetHash=selectedCommit;let requestId=0;let compareHashes=[];' +
@@ -204,31 +216,51 @@ export class FileHistoryView extends Disposable {
 			'document.getElementById("previousButton").addEventListener("click",()=>requestDiff("previous","",targetHash));' +
 			'document.getElementById("openDiff").addEventListener("click",()=>vscode.postMessage({command:"openExternalDiff",mode:mode,commitHash:targetHash,baseHash:baseHash,targetHash:targetHash}));' +
 			'whitespaceModeSelect.addEventListener("change",()=>{whitespaceMode=whitespaceModeSelect.value;whitespaceModeSelect.classList.toggle("active",whitespaceMode!=="none");requestDiff(mode,baseHash,targetHash);});' +
-			'let inline=false;let lastDiffData=null;function setLayout(nextInline){inline=nextInline;document.getElementById("diffBody").classList.toggle("unified",inline);document.getElementById("sideBySideButton").classList.toggle("active",!inline);document.getElementById("inlineButton").classList.toggle("active",inline);if(lastDiffData)renderDiff(lastDiffData);}' +
+			'const viewer=document.getElementById("diffBody"),ruler=document.getElementById("diffOverviewRuler"),prevDiffButton=document.getElementById("prevDiffButton"),nextDiffButton=document.getElementById("nextDiffButton"),diffNavCounter=document.getElementById("diffNavCounter");' +
+			'let diffHunks=[],activeHunkIndex=-1,rulerViewport=null;' +
+			'function updateDiffNav(){prevDiffButton.disabled=nextDiffButton.disabled=diffHunks.length===0;diffNavCounter.textContent=(activeHunkIndex+1)+" / "+diffHunks.length;}' +
+			'function resetDiffNavigation(){diffHunks=[];activeHunkIndex=-1;rulerViewport=null;ruler.replaceChildren();ruler.classList.add("hidden");updateDiffNav();}' +
+			'function updateRulerViewport(){if(!rulerViewport)return;const height=viewer.scrollHeight;if(!height){rulerViewport.style.top="0%";rulerViewport.style.height="100%";return;}rulerViewport.style.top=(viewer.scrollTop/height*100)+"%";rulerViewport.style.height=(Math.min(viewer.clientHeight,height)/height*100)+"%";}' +
+			'function activateHunk(index){if(index<0||index>=diffHunks.length)return;if(activeHunkIndex>=0){const previous=diffHunks[activeHunkIndex];previous.rows.forEach(row=>row.forEach(element=>element.classList.remove("activeHunk")));previous.marker.classList.remove("active");}' +
+			'activeHunkIndex=index;const hunk=diffHunks[index];hunk.rows.forEach(row=>row.forEach(element=>element.classList.add("activeHunk")));hunk.marker.classList.add("active");updateDiffNav();' +
+			'viewer.scrollTop+=hunk.rows[0][0].getBoundingClientRect().top-viewer.getBoundingClientRect().top-viewer.clientHeight*.25;updateRulerViewport();}' +
+			'function moveDiff(direction){if(!diffHunks.length)return;activateHunk(activeHunkIndex<0?(direction>0?0:diffHunks.length-1):(activeHunkIndex+direction+diffHunks.length)%diffHunks.length);}' +
+			'prevDiffButton.addEventListener("click",()=>moveDiff(-1));nextDiffButton.addEventListener("click",()=>moveDiff(1));' +
+			'window.addEventListener("keydown",event=>{const target=event.target;if(target&&["INPUT","SELECT","TEXTAREA"].includes(target.tagName)||!diffHunks.length)return;' +
+			'if(event.key==="F7"){event.preventDefault();moveDiff(event.shiftKey?-1:1);}else if(event.altKey&&(event.key==="ArrowDown"||event.key==="ArrowUp")){event.preventDefault();moveDiff(event.key==="ArrowDown"?1:-1);}});' +
+			'viewer.addEventListener("scroll",updateRulerViewport);window.addEventListener("resize",updateRulerViewport);' +
+			'let rulerDragging=false;function scrollFromRuler(event){const rect=ruler.getBoundingClientRect();if(!rect.height)return;const ratio=Math.max(0,Math.min(1,(event.clientY-rect.top)/rect.height));viewer.scrollTop=ratio*viewer.scrollHeight-viewer.clientHeight/2;updateRulerViewport();}' +
+			'ruler.addEventListener("mousedown",event=>{if(event.button!==0)return;rulerDragging=true;scrollFromRuler(event);event.preventDefault();});' +
+			'window.addEventListener("mousemove",event=>{if(rulerDragging)scrollFromRuler(event);});window.addEventListener("mouseup",()=>{rulerDragging=false;});' +
+			'let inline=false;let lastDiffData=null;function setLayout(nextInline){inline=nextInline;viewer.classList.toggle("unified",inline);document.getElementById("sideBySideButton").classList.toggle("active",!inline);document.getElementById("inlineButton").classList.toggle("active",inline);if(lastDiffData&&!isDirectory)renderDiff(lastDiffData,true);}' +
 			'document.getElementById("sideBySideButton").addEventListener("click",()=>setLayout(false));document.getElementById("inlineButton").addEventListener("click",()=>setLayout(true));setLayout(false);' +
 			'const history=document.getElementById("topPane");const resizer=document.getElementById("fhResizer");let dragY=0,startHeight=0;' +
 			'let dragging=false;resizer.addEventListener("mousedown",event=>{dragging=true;dragY=event.clientY;startHeight=history.getBoundingClientRect().height;resizer.classList.add("dragging");event.preventDefault();});' +
-			'window.addEventListener("mousemove",event=>{if(!dragging)return;const total=document.getElementById("container").clientHeight;const height=Math.max(120,Math.min(total-145,startHeight+event.clientY-dragY));history.style.flex="0 0 "+height+"px";history.style.height=height+"px";});' +
-			'window.addEventListener("mouseup",()=>{dragging=false;resizer.classList.remove("dragging");});' +
+			'window.addEventListener("mousemove",event=>{if(!dragging)return;const total=document.getElementById("container").clientHeight;const height=Math.max(120,Math.min(total-145,startHeight+event.clientY-dragY));history.style.flex="0 0 "+height+"px";history.style.height=height+"px";updateRulerViewport();});' +
+			'window.addEventListener("mouseup",()=>{dragging=false;resizer.classList.remove("dragging");updateRulerViewport();});' +
 			'function addCell(row,text,className){const cell=document.createElement("td");cell.className=className;cell.textContent=text;row.appendChild(cell);}' +
-			'function renderDiff(data){const viewer=document.getElementById("diffBody");viewer.replaceChildren();document.querySelector("#diffStats .addCount").textContent="+"+data.additions;document.querySelector("#diffStats .deleteCount").textContent="-"+data.deletions;' +
+			'function renderDiff(data,preserveActive){const selected=preserveActive?activeHunkIndex:-1;resetDiffNavigation();viewer.replaceChildren();document.querySelector("#diffStats .addCount").textContent="+"+data.additions;document.querySelector("#diffStats .deleteCount").textContent="-"+data.deletions;' +
 			'document.getElementById("diffCommit").textContent=shortHash(data.commit.hash);document.getElementById("diffAuthor").textContent=data.commit.author+" · "+new Date(data.commit.date*1000).toLocaleString();' +
 			'document.getElementById("diffMessage").textContent=data.commit.message;document.getElementById("diffSubtitle").textContent=data.description;' +
 			'if(data.identical){viewer.textContent=data.whitespaceMode==="none"?"No differences found.":"No differences found (whitespace ignored: "+data.whitespaceMode+").";document.getElementById("diffError").classList.add("hidden");return;}' +
+			'const visualRows=[];const addVisualRow=(type,rows)=>visualRows.push({type:type,rows:rows});' +
+			'const finishDiff=()=>{visualRows.forEach((row,index)=>{if(row.type==="context")return;let hunk=diffHunks[diffHunks.length-1];if(!hunk||hunk.startRow+hunk.rowCount!==index){hunk={startRow:index,rowCount:0,type:row.type,rows:[]};diffHunks.push(hunk);}else if(hunk.type!==row.type)hunk.type="mod";hunk.rowCount++;hunk.rows.push(row.rows);});' +
+			'if(diffHunks.length){ruler.classList.remove("hidden");diffHunks.forEach(hunk=>{const marker=document.createElement("div");marker.className="diffRulerMarker "+hunk.type;marker.style.top=(hunk.startRow/visualRows.length*100)+"%";marker.style.height=(hunk.rowCount/visualRows.length*100)+"%";hunk.marker=marker;ruler.appendChild(marker);});' +
+			'rulerViewport=document.createElement("div");rulerViewport.className="diffRulerViewport";ruler.appendChild(rulerViewport);updateRulerViewport();}updateDiffNav();if(selected>=0&&selected<diffHunks.length)activateHunk(selected);document.getElementById("diffError").classList.add("hidden");};' +
 			'const createTable=()=>{const table=document.createElement("table");table.className="diffTable";const body=document.createElement("tbody");table.appendChild(body);return {table:table,body:body};};' +
 			'if(inline){const result=createTable();data.lines.forEach(line=>{const row=document.createElement("tr");addCell(row,line.oldLine===null?"":String(line.oldLine),"lineNumber");addCell(row,line.newLine===null?"":String(line.newLine),"lineNumber");' +
-			'addCell(row,(line.type==="add"?"+ ":line.type==="del"?"- ":"  ")+line.content,"code "+(line.type==="add"?"inserted":line.type==="del"?"removed":""));result.body.appendChild(row);});' +
-			'viewer.appendChild(result.table);document.getElementById("diffError").classList.add("hidden");return;}' +
+			'addCell(row,(line.type==="add"?"+ ":line.type==="del"?"- ":"  ")+line.content,"code "+(line.type==="add"?"inserted":line.type==="del"?"removed":""));result.body.appendChild(row);addVisualRow(line.type,[row]);});' +
+			'viewer.appendChild(result.table);finishDiff();return;}' +
 			'const split=document.createElement("div");split.className="diffSplitContainer";const oldPane=document.createElement("div");oldPane.className="diffPane oldPane";const newPane=document.createElement("div");newPane.className="diffPane newPane";' +
 			'const oldTable=createTable(),newTable=createTable();oldPane.appendChild(oldTable.table);newPane.appendChild(newTable.table);split.appendChild(oldPane);split.appendChild(newPane);' +
-			'const addPaneRow=(body,lineNumber,text,type)=>{const row=document.createElement("tr");addCell(row,lineNumber===null?"":String(lineNumber),"lineNumber");addCell(row,text,"code "+type);body.appendChild(row);};' +
-			'const addSplitRow=(oldText,newText,oldType,newType,oldLine,newLine)=>{addPaneRow(oldTable.body,oldLine,oldText,oldType);addPaneRow(newTable.body,newLine,newText,newType);};' +
+			'const addPaneRow=(body,lineNumber,text,type)=>{const row=document.createElement("tr");addCell(row,lineNumber===null?"":String(lineNumber),"lineNumber");addCell(row,text,"code "+type);body.appendChild(row);return row;};' +
+			'const addSplitRow=(oldText,newText,oldType,newType,oldLine,newLine)=>{const oldRow=addPaneRow(oldTable.body,oldLine,oldText,oldType),newRow=addPaneRow(newTable.body,newLine,newText,newType);addVisualRow(oldType==="removed"?(newType==="inserted"?"mod":"del"):(newType==="inserted"?"add":"context"),[oldRow,newRow]);};' +
 			'for(let index=0;index<data.lines.length;){const line=data.lines[index];if(line.type==="context"){addSplitRow(line.content,line.content,"","",line.oldLine,line.newLine);index++;continue;}' +
 			'let end=index;const removed=[],inserted=[];while(end<data.lines.length&&data.lines[end].type!=="context"){if(data.lines[end].type==="del")removed.push(data.lines[end]);else inserted.push(data.lines[end]);end++;}' +
 			'for(let offset=0;offset<Math.max(removed.length,inserted.length);offset++){const oldLine=removed[offset],newLine=inserted[offset];addSplitRow(oldLine?oldLine.content:"",newLine?newLine.content:"",oldLine?"removed":"cell-empty",newLine?"inserted":"cell-empty",oldLine?oldLine.oldLine:null,newLine?newLine.newLine:null);}index=end;}' +
 			'viewer.appendChild(split);let syncingScroll=false;const syncScroll=(source,target)=>{if(syncingScroll||target.scrollLeft===source.scrollLeft)return;syncingScroll=true;target.scrollLeft=source.scrollLeft;requestAnimationFrame(()=>{syncingScroll=false;});};' +
-			'oldPane.addEventListener("scroll",()=>syncScroll(oldPane,newPane));newPane.addEventListener("scroll",()=>syncScroll(newPane,oldPane));document.getElementById("diffError").classList.add("hidden");}' +
-			'function renderFolderChanges(data){const viewer=document.getElementById("diffBody");viewer.replaceChildren();document.getElementById("diffCommit").textContent=shortHash(data.commit.hash);' +
+			'oldPane.addEventListener("scroll",()=>syncScroll(oldPane,newPane));newPane.addEventListener("scroll",()=>syncScroll(newPane,oldPane));finishDiff();}' +
+			'function renderFolderChanges(data){resetDiffNavigation();viewer.replaceChildren();document.getElementById("diffCommit").textContent=shortHash(data.commit.hash);' +
 			'document.getElementById("diffAuthor").textContent=data.commit.author+" · "+new Date(data.commit.date*1000).toLocaleString();document.getElementById("diffMessage").textContent="";document.getElementById("diffSubtitle").textContent=data.description;' +
 			'if(data.fullMessage){const message=document.createElement("div");message.className="folderCommitMessage";message.textContent=data.fullMessage;viewer.appendChild(message);}' +
 			'if(data.fileChanges.length===0){const empty=document.createElement("div");empty.className="folderCommitMessage";empty.textContent="No files changed in this folder.";viewer.appendChild(empty);return;}' +
@@ -241,7 +273,7 @@ export class FileHistoryView extends Disposable {
 			'historyButton.addEventListener("click",event=>{event.stopPropagation();vscode.postMessage({command:"openFolderFileHistory",mode:"working",filePath:filePath});});historyCell.appendChild(historyButton);row.appendChild(historyCell);' +
 			'row.addEventListener("click",()=>vscode.postMessage({command:"openFolderFileDiff",mode:mode,commitHash:targetHash,baseHash:baseHash,targetHash:targetHash,filePath:filePath}));body.appendChild(row);});viewer.appendChild(table);}' +
 			'window.addEventListener("message",event=>{const data=event.data;if(data.command!=="renderDiff"||data.requestId!==requestId)return;document.getElementById("diffError").classList.toggle("hidden",!data.error);' +
-			'if(data.error){lastDiffData=null;document.getElementById("diffBody").replaceChildren();document.getElementById("diffError").textContent=data.error;document.getElementById("diffSubtitle").textContent="Unable to load diff";return;}lastDiffData=data;if(isDirectory)renderFolderChanges(data);else renderDiff(data);});' +
+			'if(data.error){lastDiffData=null;resetDiffNavigation();viewer.replaceChildren();document.getElementById("diffError").textContent=data.error;document.getElementById("diffSubtitle").textContent="Unable to load diff";return;}lastDiffData=data;if(isDirectory)renderFolderChanges(data);else renderDiff(data);});' +
 			'requestDiff("working","",selectedCommit);</script></body></html>';
 	}
 
@@ -471,35 +503,23 @@ export function computeLineDiff(oldContent: string, newContent: string, whitespa
 	const normalizedOldLines = oldLines.map(line => normalizeLineForDiff(line, whitespaceMode));
 	const normalizedNewLines = newLines.map(line => normalizeLineForDiff(line, whitespaceMode));
 
-	if (normalizedOldLines.length === normalizedNewLines.length && normalizedOldLines.every((line, index) => line === normalizedNewLines[index])) {
-		newLines.forEach((content, index) => lines.push({ type: 'context', oldLine: index + 1, newLine: index + 1, content: content }));
-	} else if (oldLines.length * newLines.length > 1000000) {
-		oldLines.forEach((content, index) => lines.push({ type: 'del', oldLine: index + 1, newLine: null, content: content }));
-		newLines.forEach((content, index) => lines.push({ type: 'add', oldLine: null, newLine: index + 1, content: content }));
-	} else {
-		const lcs = Array.from({ length: oldLines.length + 1 }, () => new Uint32Array(newLines.length + 1));
-		for (let oldIndex = oldLines.length - 1; oldIndex >= 0; oldIndex--) {
-			for (let newIndex = newLines.length - 1; newIndex >= 0; newIndex--) {
-				lcs[oldIndex][newIndex] = normalizedOldLines[oldIndex] === normalizedNewLines[newIndex]
-					? lcs[oldIndex + 1][newIndex + 1] + 1
-					: Math.max(lcs[oldIndex + 1][newIndex], lcs[oldIndex][newIndex + 1]);
-			}
-		}
+	let start = 0;
+	while (start < oldLines.length && start < newLines.length && normalizedOldLines[start] === normalizedNewLines[start]) {
+		lines.push({ type: 'context', oldLine: start + 1, newLine: start + 1, content: newLines[start] });
+		start++;
+	}
+	let oldEnd = oldLines.length, newEnd = newLines.length;
+	while (oldEnd > start && newEnd > start && normalizedOldLines[oldEnd - 1] === normalizedNewLines[newEnd - 1]) {
+		oldEnd--;
+		newEnd--;
+	}
 
-		let oldIndex = 0, newIndex = 0;
-		while (oldIndex < oldLines.length || newIndex < newLines.length) {
-			if (oldIndex < oldLines.length && newIndex < newLines.length && normalizedOldLines[oldIndex] === normalizedNewLines[newIndex]) {
-				lines.push({ type: 'context', oldLine: oldIndex + 1, newLine: newIndex + 1, content: newLines[newIndex] });
-				oldIndex++;
-				newIndex++;
-			} else if (newIndex < newLines.length && (oldIndex === oldLines.length || lcs[oldIndex][newIndex + 1] >= lcs[oldIndex + 1][newIndex])) {
-				lines.push({ type: 'add', oldLine: null, newLine: newIndex + 1, content: newLines[newIndex] });
-				newIndex++;
-			} else {
-				lines.push({ type: 'del', oldLine: oldIndex + 1, newLine: null, content: oldLines[oldIndex] });
-				oldIndex++;
-			}
-		}
+	const middle = myersLineDiff(oldLines, newLines, normalizedOldLines, normalizedNewLines, start, oldEnd, newEnd);
+	for (const line of middle) lines.push(line);
+	while (oldEnd < oldLines.length) {
+		lines.push({ type: 'context', oldLine: oldEnd + 1, newLine: newEnd + 1, content: newLines[newEnd] });
+		oldEnd++;
+		newEnd++;
 	}
 
 	const additions = lines.filter(line => line.type === 'add').length;
@@ -511,6 +531,80 @@ export function computeLineDiff(oldContent: string, newContent: string, whitespa
 		identical: additions === 0 && deletions === 0,
 		whitespaceMode: whitespaceMode
 	};
+}
+
+function myersLineDiff(oldLines: string[], newLines: string[], oldNormalized: string[], newNormalized: string[], start: number, oldEnd: number, newEnd: number): DiffLine[] {
+	const oldLength = oldEnd - start, newLength = newEnd - start;
+	const maxD = 10000;
+	const fallback = (): DiffLine[] => {
+		const result: DiffLine[] = [];
+		for (let i = start; i < oldEnd; i++) result.push({ type: 'del', oldLine: i + 1, newLine: null, content: oldLines[i] });
+		for (let i = start; i < newEnd; i++) result.push({ type: 'add', oldLine: null, newLine: i + 1, content: newLines[i] });
+		return result;
+	};
+	if (oldLength === 0 || newLength === 0) return fallback();
+
+	// The multiset overlap bounds the number of possible matches, regardless of order.
+	const counts = new Map<string, number>();
+	for (let i = start; i < oldEnd; i++) counts.set(oldNormalized[i], (counts.get(oldNormalized[i]) || 0) + 1);
+	let overlap = 0;
+	for (let i = start; i < newEnd; i++) {
+		const count = counts.get(newNormalized[i]) || 0;
+		if (count > 0) {
+			overlap++;
+			counts.set(newNormalized[i], count - 1);
+		}
+	}
+	if (oldLength + newLength - 2 * overlap > maxD) return fallback();
+
+	// Each trace row stores the furthest x reached on diagonals -d, -d+2, ..., d.
+	const trace: Int32Array[] = [];
+	for (let d = 0; d <= Math.min(maxD, oldLength + newLength); d++) {
+		const row = new Int32Array(d + 1);
+		const previous = trace[d - 1];
+		for (let i = 0; i <= d; i++) {
+			const k = 2 * i - d;
+			let x = d === 0 ? 0 : i === 0 || (i < d && previous[i - 1] < previous[i])
+				? previous[i] : previous[i - 1] + 1;
+			let y = x - k;
+			while (x < oldLength && y < newLength && oldNormalized[start + x] === newNormalized[start + y]) {
+				x++;
+				y++;
+			}
+			row[i] = x;
+			if (x >= oldLength && y >= newLength) {
+				const result: DiffLine[] = [];
+				for (let distance = d; distance > 0; distance--) {
+					const prev = trace[distance - 1];
+					const diagonal = x - y;
+					const index = (diagonal + distance) / 2;
+					const insertion = index === 0 || (index < distance && prev[index - 1] < prev[index]);
+					const prevX = insertion ? prev[index] : prev[index - 1];
+					const prevY = prevX - (insertion ? diagonal + 1 : diagonal - 1);
+					while (x > prevX && y > prevY) {
+						x--;
+						y--;
+						result.push({ type: 'context', oldLine: start + x + 1, newLine: start + y + 1, content: newLines[start + y] });
+					}
+					if (insertion) {
+						y--;
+						result.push({ type: 'add', oldLine: null, newLine: start + y + 1, content: newLines[start + y] });
+					} else {
+						x--;
+						result.push({ type: 'del', oldLine: start + x + 1, newLine: null, content: oldLines[start + x] });
+					}
+				}
+				while (x > 0 && y > 0) {
+					x--;
+					y--;
+					result.push({ type: 'context', oldLine: start + x + 1, newLine: start + y + 1, content: newLines[start + y] });
+				}
+				return result.reverse();
+			}
+		}
+		trace.push(row);
+	}
+	return fallback();
 }
 
 function normalizeLineForDiff(line: string, mode: WhitespaceIgnoreMode): string {
